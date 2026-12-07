@@ -11,6 +11,8 @@ import { jsPDF } from 'jspdf';
 import html2canvas from 'html2canvas';
 
 const LOCATION_LABEL = { entrepot: 'Entrepôt', magasin: 'Magasin (Buffer)' };
+const DIVERS_SITE_ID = '__DIVERS_SITES__';
+const DIVERS_SITE_LABEL = 'DIVERS SITES';
 const TYPE_LABEL = { exit: 'Sortie', entry: 'Entrée', return: 'Retour', recovery: 'Récupération', reinstatement: 'Réintégration', client_return: 'Remise client', dotation: 'Dotation', component: 'Prélèvement', component_return: 'Retour prélèv.' };
 const TYPE_BON = { exit: 'BON DE SORTIE', entry: "BON D'ENTRÉE", return: 'BON DE RETOUR', recovery: 'BON DE RÉCUPÉRATION', reinstatement: 'BON DE RÉINTÉGRATION', client_return: 'BON DE REMISE CLIENT', dotation: 'FICHE DE DOTATION', component: 'BON DE PRÉLÈVEMENT DE COMPOSANTS', component_return: 'BON DE RETOUR DE COMPOSANTS' };
 const CONDITION_LABEL = { fonctionnel: 'Fonctionnel', defectueux: 'Défectueux', a_reparer: 'À réparer', hs: 'HS' };
@@ -67,9 +69,10 @@ const BON_CSS = `
   td.desig{text-align:justify;text-justify:inter-word}
   .reason{margin-top:12px;font-size:10.5px}
   .reason b{color:#1e293b}
-  .sign{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-top:26px}
-  .sign .b{border-top:1.2px solid #475569;padding-top:6px;font-size:9.5px;color:#475569;text-align:center;min-height:70px}
-  .sign .b .signame{font-family:'Segoe Script','Brush Script MT',cursive;font-size:15px;color:#0f172a;margin-bottom:4px}
+  .sign{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;margin-top:26px}
+  .sign .b{border-top:1.2px solid #475569;padding-top:6px;font-size:9px;color:#475569;text-align:center;min-height:70px}
+  .sign .b .signame{font-family:'Segoe Script','Brush Script MT',cursive;font-size:14px;color:#0f172a;margin-bottom:3px;min-height:18px}
+  .sign .b .signer{font-size:8px;color:#64748b;margin-top:3px}
   .foot{margin-top:14px;font-size:8.5px;color:#94a3b8;text-align:center}
   tr{break-inside:avoid;page-break-inside:avoid}
   .meta,.sign,.foot{break-inside:avoid;page-break-inside:avoid}
@@ -123,18 +126,27 @@ function bonInnerHtml(mv) {
   const whoLabel = mv.type === 'entry' ? 'Expéditeur' : mv.type === 'return' ? 'Agent' : mv.type === 'recovery' ? 'Ramené par' : mv.type === 'reinstatement' ? 'Réparé par' : mv.type === 'client_return' ? 'Remis par' : mv.type === 'dotation' ? 'Doté par' : mv.type === 'component' ? 'Prélevé par' : mv.type === 'component_return' ? 'Retourné par' : 'Demandeur';
   const whoVal = mv.type === 'entry' ? senderFull : (mv.agentName || mv.requesterName || '—');
   const destLabel = mv.type === 'recovery' ? 'Site de récupération' : mv.type === 'return' ? 'Provenance' : mv.type === 'client_return' ? 'Bénéficiaire' : mv.type === 'dotation' ? 'Agent doté' : mv.type === 'component' ? 'Receveur / Destination' : mv.type === 'component_return' ? 'Retour de' : 'Destination';
-  const destVal = mv.type === 'reinstatement' ? 'Stock disponible' : mv.type === 'client_return' ? (mv.beneficiary || 'Client HTC') : mv.type === 'dotation' ? [mv.beneficiary || '—', REQUESTER_ROLE_LABEL[mv.beneficiaryRole] || mv.beneficiaryRole || ''].filter(Boolean).join(' · ') : mv.type === 'component' ? [mv.beneficiary || mv.requesterName || '—', mv.siteName || ''].filter(Boolean).join(' → ') : mv.type === 'component_return' ? (mv.returnOfNumber || '—') : (mv.provenance || mv.siteName || '—');
+  const destVal = mv.type === 'reinstatement' ? `Stock disponible — ${LOCATION_LABEL[mv.location] || mv.location || 'Entrepôt'}` : mv.type === 'client_return' ? (mv.beneficiary || 'Client HTC') : mv.type === 'dotation' ? [mv.beneficiary || '—', REQUESTER_ROLE_LABEL[mv.beneficiaryRole] || mv.beneficiaryRole || ''].filter(Boolean).join(' · ') : mv.type === 'component' ? [mv.beneficiary || mv.requesterName || '—', mv.siteName || ''].filter(Boolean).join(' → ') : mv.type === 'component_return' ? (mv.returnOfNumber || '—') : (mv.provenance || mv.siteName || '—');
   const roleVal = REQUESTER_ROLE_LABEL[mv.requesterRole] || mv.requesterRole || '—';
   // BE : pas de carte « Lieu » — la provenance est l'expéditeur, le bénéficiaire le Magasin STHIC.
   // RI / RM : la quarantaine vit à l'Entrepôt — carte « Lieu » figée « Entrepôt (Retour Site) ».
   const metaCells = mv.type === 'entry'
     ? [['Expéditeur', senderFull], ['Fonction', roleVal], ['Bénéficiaire', mv.beneficiary || 'Magasin STHIC']]
-    : (mv.type === 'reinstatement' || mv.type === 'client_return')
-      ? [['Lieu', 'Entrepôt (Retour Site)'], [whoLabel, whoVal], ['Fonction', roleVal], [destLabel, destVal]]
-      : [['Lieu', LOCATION_LABEL[mv.location] || mv.location || '—'], [whoLabel, whoVal], ['Fonction', roleVal], [destLabel, destVal]];
+    : mv.type === 'reinstatement'
+      ? [['Origine', 'Entrepôt (Retour Site)'], [whoLabel, whoVal], ['Fonction', roleVal], [destLabel, destVal]]
+      : mv.type === 'client_return'
+        ? [['Lieu', 'Entrepôt (Retour Site)'], [whoLabel, whoVal], ['Fonction', roleVal], [destLabel, destVal]]
+        : [['Lieu', LOCATION_LABEL[mv.location] || mv.location || '—'], [whoLabel, whoVal], ['Fonction', roleVal], [destLabel, destVal]];
   const sig = mv.signatureImage
     ? `<img src="${mv.signatureImage}" alt="signature" style="max-height:52px;max-width:180px"/>`
     : (mv.signatureName ? `<div class="signame">${esc(mv.signatureName)}</div>` : '—');
+  const firstSigLabel = mv.type === 'recovery' ? 'de qui ramène' : mv.type === 'return' ? 'de l\u2019agent' : mv.type === 'entry' ? 'du réceptionnaire' : mv.type === 'reinstatement' ? 'du réparateur' : mv.type === 'client_return' ? 'de l\u2019agent remiseur' : 'du demandeur';
+  const beneficiaryVal = mv.type === 'entry' ? (mv.beneficiary || 'Magasin STHIC')
+    : (mv.type === 'return' || mv.type === 'component_return' || mv.type === 'recovery') ? 'Magasin STHIC'
+    : mv.type === 'reinstatement' ? 'Stock STHIC'
+    : mv.type === 'client_return' ? (mv.beneficiary || 'Client HTC')
+    : (mv.beneficiary || mv.requesterName || '—');
+  const beneficiaryLabel = mv.type === 'dotation' ? 'de l\u2019agent bénéficiaire' : mv.type === 'client_return' ? 'du bénéficiaire HTC' : 'du bénéficiaire';
   return `
   <div class="top">
     <img src="${location.origin}/Logo_sthic.png" alt="STHIC"/>
@@ -151,8 +163,9 @@ function bonInnerHtml(mv) {
   ${mv.reason ? `<div class="reason"><b>Motif :</b> ${esc(mv.reason)}</div>` : ''}
   ${mv.returnOfNumber ? `<div class="reason"><b>Retour de :</b> ${esc(mv.returnOfNumber)}</div>` : ''}
   <div class="sign">
-    <div class="b">${sig}Signature ${mv.type === 'recovery' ? 'de qui ramène' : mv.type === 'return' ? 'de l\u2019agent' : mv.type === 'entry' ? 'du réceptionnaire' : mv.type === 'reinstatement' ? 'du réparateur' : mv.type === 'client_return' ? 'de l\u2019agent remiseur' : 'du demandeur'}</div>
-    <div class="b"><div class="signame">${esc(mv.createdByName || '')}</div>Signature du magasinier</div>
+    <div class="b">${sig}Signature ${firstSigLabel}</div>
+    <div class="b"><div class="signame">&nbsp;</div>Signature ${beneficiaryLabel}<div class="signer">Nom : ${esc(beneficiaryVal)}</div></div>
+    <div class="b"><div class="signame">&nbsp;</div>Signature du magasinier<div class="signer">Nom : ${esc(mv.createdByName || '—')}</div></div>
   </div>
   <div class="foot">Document généré le ${esc(new Date().toLocaleDateString('fr-FR'))} · STHIC — Gestion Maintenance &amp; Vidanges</div>
   <div class="cut"><span class="cis">&#9986;</span><span class="lbl">Zone de découpe</span><span class="cis">&#9986;</span></div>`;
@@ -289,7 +302,7 @@ const LinesEditor = ({ items, lines, setLines, disabled }) => {
 
 // ---------- Lignes bon de récupération (article existant OU à la volée + condition) ----------
 const RecoveryLinesEditor = ({ items, lines, setLines, disabled, inputCls }) => {
-  const blank = { mode: 'existing', itemId: '', qty: 1, condition: 'fonctionnel', newName: '', newLocation: 'entrepot' };
+  const blank = { mode: 'existing', itemId: '', qty: 1, condition: 'fonctionnel', location: 'entrepot', newName: '', newLocation: 'entrepot' };
   const addLine = () => setLines([...lines, { ...blank }]);
   const setLine = (i, patch) => setLines(lines.map((l, idx) => (idx === i ? { ...l, ...patch } : l)));
   const rmLine = (i) => setLines(lines.filter((_, idx) => idx !== i));
@@ -327,11 +340,22 @@ const RecoveryLinesEditor = ({ items, lines, setLines, disabled, inputCls }) => 
               </div>
             </div>
           ) : (
-            <div className="mb-2">
-              <label className={sub}>Article</label>
-              <ComboSelect className={inputCls} value={l.itemId} disabled={disabled}
-                onChange={(v) => setLine(i, { itemId: v })} placeholder="— Choisir un article —"
-                options={items.map((it) => ({ id: String(it.id), label: it.name, sub: LOCATION_LABEL[it.location] || it.location }))} />
+            <div className="grid sm:grid-cols-[1fr_9.5rem] gap-2 mb-2">
+              <div>
+                <label className={sub}>Article</label>
+                <ComboSelect className={inputCls} value={l.itemId} disabled={disabled}
+                  onChange={(v) => { const it = items.find((x) => String(x.id) === String(v)); setLine(i, { itemId: v, location: it?.location || l.location || 'entrepot' }); }} placeholder="— Choisir un article —"
+                  options={items.map((it) => ({ id: String(it.id), label: it.name, sub: LOCATION_LABEL[it.location] || it.location }))} />
+              </div>
+              <div>
+                <label className={sub}>Lieu d'entrée</label>
+                <select className={inputCls} value={l.condition !== 'fonctionnel' ? 'entrepot' : (l.location || 'entrepot')}
+                  disabled={disabled || l.condition !== 'fonctionnel'}
+                  onChange={(e) => setLine(i, { location: e.target.value })}>
+                  <option value="entrepot">Entrepôt</option>
+                  <option value="magasin">Magasin (Buffer)</option>
+                </select>
+              </div>
             </div>
           )}
           <div className="grid grid-cols-[6rem_1fr] gap-2">
@@ -361,7 +385,7 @@ const RecoveryLinesEditor = ({ items, lines, setLines, disabled, inputCls }) => 
 
 // ---------- Lignes bon d'entrée (article existant OU créé à la volée dans le bon) ----------
 const EntryLinesEditor = ({ items, lines, setLines, disabled, inputCls }) => {
-  const blank = { mode: 'existing', itemId: '', qty: 1, newName: '', newLocation: 'entrepot' };
+  const blank = { mode: 'existing', itemId: '', qty: 1, location: 'entrepot', newName: '', newLocation: 'entrepot' };
   const addLine = () => setLines([...lines, { ...blank }]);
   const setLine = (i, patch) => setLines(lines.map((l, idx) => (idx === i ? { ...l, ...patch } : l)));
   const rmLine = (i) => setLines(lines.filter((_, idx) => idx !== i));
@@ -403,16 +427,23 @@ const EntryLinesEditor = ({ items, lines, setLines, disabled, inputCls }) => {
               </div>
             </div>
           ) : (
-            <div className="grid grid-cols-[1fr_6rem] gap-2">
+            <div className="grid sm:grid-cols-[1fr_9.5rem_6rem] gap-2">
               <div>
                 <label className={sub}>Article</label>
                 <ComboSelect className={inputCls} value={l.itemId} disabled={disabled}
-                  onChange={(v) => setLine(i, { itemId: v })} placeholder="— Choisir un article —"
+                  onChange={(v) => { const it = items.find((x) => String(x.id) === String(v)); setLine(i, { itemId: v, location: it?.location || l.location || 'entrepot' }); }} placeholder="— Choisir un article —"
                   options={items.map((it) => ({
                     id: String(it.id),
                     label: it.name,
                     sub: `${LOCATION_LABEL[it.location] || it.location}${it.stock != null ? ` · stock ${it.stock}` : ''}`
                   }))} />
+              </div>
+              <div>
+                <label className={sub}>Lieu d'entrée</label>
+                <select className={inputCls} value={l.location || 'entrepot'} disabled={disabled} onChange={(e) => setLine(i, { location: e.target.value })}>
+                  <option value="entrepot">Entrepôt</option>
+                  <option value="magasin">Magasin (Buffer)</option>
+                </select>
               </div>
               <div>
                 <label className={sub}>Quantité</label>
@@ -432,6 +463,11 @@ const EntryLinesEditor = ({ items, lines, setLines, disabled, inputCls }) => {
 };
 
 const normTxt = (v) => String(v || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+const stockAtLocation = (it, loc) => {
+  const v = it?.stockByLocation?.[loc];
+  if (v !== undefined && v !== null) return Number(v) || 0;
+  return String(it?.location || '') === loc ? (Number(it?.stock) || 0) : 0;
+};
 
 // Sélecteur filtrable (recherche par nom / id / sous-libellé) — utilisé pour
 // les sites (« CBBZ0090 — Ngamakosso Border ») et les agents de l'app.
@@ -506,7 +542,7 @@ const SignBlock = ({ sigImg, setSigImg, sigName, setSigName }) => (
 );
 
 // ============================== MODAL ==============================
-const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [], initialTab = 'stock' }) => {
+const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [], initialTab = 'stock', initialStockLoc = 'entrepot', initialStockFilter = 'all', initialMovementType = 'all' }) => {
   const [tab, setTab] = useState(initialTab);
   const [items, setItems] = useState([]);
   const [requests, setRequests] = useState([]);
@@ -514,10 +550,10 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
   const [movements, setMovements] = useState([]);
   const [stats, setStats] = useState(null);
   const [busy, setBusy] = useState(false);
-  const [stockLoc, setStockLoc] = useState('entrepot');
+  const [stockLoc, setStockLoc] = useState(initialStockLoc);
   const [stockView, setStockView] = useState('cards');
   const [stockQ, setStockQ] = useState('');
-  const [stockFilter, setStockFilter] = useState('all'); // 'all' | 'ruptures'
+  const [stockFilter, setStockFilter] = useState(initialStockFilter); // 'all' | 'ruptures'
   const [agents, setAgents] = useState([]);
 
   // Export Excel
@@ -528,7 +564,7 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
   const [expBusy, setExpBusy] = useState(false);
 
   // Filtres bons
-  const [mvType, setMvType] = useState('all');
+  const [mvType, setMvType] = useState(initialMovementType);
   const [mvLoc, setMvLoc] = useState('all');
   const [mvQ, setMvQ] = useState('');
   const [mvFrom, setMvFrom] = useState('');
@@ -567,7 +603,7 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
 
   // Entrée directe
   const [entryOpen, setEntryOpen] = useState(false);
-  const entryBlankLine = { mode: 'existing', itemId: '', qty: 1, newName: '', newLocation: 'entrepot' };
+  const entryBlankLine = { mode: 'existing', itemId: '', qty: 1, location: 'entrepot', newName: '', newLocation: 'entrepot' };
   const [entryLines, setEntryLines] = useState([entryBlankLine]);
   const [entryDate, setEntryDate] = useState('');
   const [entryReason, setEntryReason] = useState('');
@@ -583,7 +619,7 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
 
   // Récupération terrain (matériel ramené d'un site, jamais passé par le stock STHIC)
   const [recOpen, setRecOpen] = useState(false);
-  const recBlankLine = { mode: 'existing', itemId: '', qty: 1, condition: 'fonctionnel', newName: '', newLocation: 'entrepot' };
+  const recBlankLine = { mode: 'existing', itemId: '', qty: 1, condition: 'fonctionnel', location: 'entrepot', newName: '', newLocation: 'entrepot' };
   const [recLines, setRecLines] = useState([recBlankLine]);
   const [recSite, setRecSite] = useState('');
   const [recInitial, setRecInitial] = useState(false);
@@ -602,6 +638,7 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
   const [transQty, setTransQty] = useState(1);
   const [transAgent, setTransAgent] = useState('');
   const [transBeneficiary, setTransBeneficiary] = useState('Client HTC');
+  const [transDestination, setTransDestination] = useState('entrepot');
   const [transReason, setTransReason] = useState('');
   const [transDate, setTransDate] = useState('');
   const [transSigImg, setTransSigImg] = useState('');
@@ -616,6 +653,7 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
   // Retour
   const [retMv, setRetMv] = useState(null);
   const [retLines, setRetLines] = useState({});
+  const [retDests, setRetDests] = useState({});
   const [retDate, setRetDate] = useState('');
   const [retSigImg, setRetSigImg] = useState('');
   const [retSigName, setRetSigName] = useState('');
@@ -629,6 +667,7 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
   const [entryBeneficiary, setEntryBeneficiary] = useState('Magasin STHIC');
   const [formSwo, setFormSwo] = useState('');
   const [procSwo, setProcSwo] = useState('');
+  const [procBeneficiary, setProcBeneficiary] = useState('');
 
   // Articles
   const [itemForm, setItemForm] = useState({ id: '', name: '', category: 'other', location: 'entrepot', unit: 'pièce', notes: '' });
@@ -718,7 +757,7 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
               'GE source': isCompMv ? (l?.sourceItemName || '') : '', 'Réf. GE': isCompMv ? (l?.sourceRef || '') : '',
               'N° SMR': m.smrNumber || '', 'N° SWO': m.swoNumber || '',
               'Bénéficiaire / Destination': m.beneficiary || m.provenance || '',
-              Statut: m.status || '', 'Créé par': m.createdBy || ''
+              Statut: m.status || '', 'Magasinier': m.createdByName || '', 'Créé par (ID)': m.createdBy || ''
             });
           }
         }
@@ -739,30 +778,39 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
     finally { setBusy(false); }
   }, [loadItems, loadRequests, loadMovements, loadStats, loadAgents]);
 
-  useEffect(() => { if (open) { setTab(isManager ? initialTab : (['stock', 'demandes', 'export'].includes(initialTab) ? initialTab : 'demandes')); refresh(); } }, [open]); // eslint-disable-line
+  useEffect(() => { if (open) { setTab(isManager ? initialTab : (['stock', 'demandes', 'export'].includes(initialTab) ? initialTab : 'demandes')); setStockLoc(initialStockLoc); setStockFilter(initialStockFilter); setMvType(initialMovementType); refresh(); } }, [open]); // eslint-disable-line
   useEffect(() => { if (open && isManager) loadMovements().catch(() => {}); }, [mvType, mvLoc, mvFrom, mvTo]); // eslint-disable-line
 
-  const itemsByLoc = useMemo(() => ({
-    entrepot: items.filter((i) => i.active && i.location === 'entrepot'),
-    magasin: items.filter((i) => i.active && i.location === 'magasin')
-  }), [items]);
+  const itemsByLoc = useMemo(() => {
+    const visibleAt = (i, loc) => {
+      const anyPhysical = stockAtLocation(i, 'entrepot') !== 0 || stockAtLocation(i, 'magasin') !== 0;
+      return stockAtLocation(i, loc) !== 0 || (!anyPhysical && i.location === loc);
+    };
+    return {
+      all: items.filter((i) => i.active),
+      entrepot: items.filter((i) => i.active && visibleAt(i, 'entrepot')),
+      magasin: items.filter((i) => i.active && visibleAt(i, 'magasin'))
+    };
+  }, [items]);
 
-  // Recherche par frappe + filtre ruptures — appliqués aux 3 espaces de stock.
+  // Recherche par frappe + filtre ruptures — appliqués aux espaces de stock.
   const stockList = useMemo(() => {
     const q = normTxt(stockQ);
     const match = (it) => !q || normTxt(it.name).includes(q) || normTxt(it.category).includes(q) || normTxt(it.notes).includes(q);
     const rupt = (it) => (stockFilter === 'ruptures' ? Number(it.stock) <= 0 : true);
     return {
+      all: itemsByLoc.all.filter((i) => match(i) && rupt(i)),
       entrepot: itemsByLoc.entrepot.filter((i) => match(i) && rupt(i)),
       magasin: itemsByLoc.magasin.filter((i) => match(i) && rupt(i)),
       retour: items.filter((i) => i.active && Number(i.stockSite) > 0).filter(match)
     };
   }, [itemsByLoc, items, stockQ, stockFilter]);
 
-  // Totaux du tableau de bord HTC (calculés depuis le stock temps réel des articles).
+  // Totaux de secours calculés côté client ; les cartes priorisent les totaux
+  // serveur du registre (stats.stockLocations) dès qu'ils sont disponibles.
   const dash = useMemo(() => ({
-    stockEntrepot: itemsByLoc.entrepot.reduce((s, i) => s + (Number(i.stock) || 0), 0),
-    stockMagasin: itemsByLoc.magasin.reduce((s, i) => s + (Number(i.stock) || 0), 0),
+    stockEntrepot: itemsByLoc.all.reduce((s, i) => s + stockAtLocation(i, 'entrepot'), 0),
+    stockMagasin: itemsByLoc.all.reduce((s, i) => s + stockAtLocation(i, 'magasin'), 0),
     articles: items.filter((i) => i.active).length,
     ruptures: items.filter((i) => i.active && Number(i.stock) <= 0).length
   }), [items, itemsByLoc]);
@@ -770,11 +818,14 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
   const sitesBzv = useMemo(() => (sites || []), [sites]);
   // Libellé clair d'un site : « CBBZ0090 — Ngamakosso Border ».
   const siteLabel = (s) => [s?.idSite, s?.nameSite].filter(Boolean).join(' — ') || s?.name || s?.site_name || s?.idSite || s?.id || '';
-  const siteOptions = useMemo(() => sitesBzv.map((s) => ({
-    id: String(s.id),
-    label: siteLabel(s),
-    sub: s.idSite && s.nameSite ? `ID : ${s.idSite}` : ''
-  })), [sitesBzv]);
+  const siteOptions = useMemo(() => ([
+    { id: DIVERS_SITE_ID, label: DIVERS_SITE_LABEL, sub: 'Destination groupée — sans énumérer les sites' },
+    ...sitesBzv.map((s) => ({
+      id: String(s.id),
+      label: siteLabel(s),
+      sub: s.idSite && s.nameSite ? `ID : ${s.idSite}` : ''
+    }))
+  ]), [sitesBzv]);
   const agentOptions = useMemo(() => agents.map((a) => ({
     id: a.name,
     label: a.name,
@@ -791,6 +842,8 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
     if (isComp && !components.length) return alert('Ajoute au moins un composant.');
     if (!isComp && !lines.length) return alert('Ajoute au moins un article.');
     const site = sitesBzv.find((s) => String(s.id) === String(formSite));
+    const divers = formSiteIds.includes(DIVERS_SITE_ID);
+    const realSiteIds = divers ? [] : formSiteIds;
     setBusy(true);
     try {
       await apiFetchJson('/api/htc/requests', {
@@ -798,8 +851,8 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
         body: JSON.stringify({
           lines: isComp ? [] : lines.map((l) => ({ itemId: l.itemId, qty: Number(l.qty) })),
           ...(isComp ? { components: components.map((l) => ({ component: l.component.trim(), qty: Number(l.qty) })) } : {}),
-          siteId: site?.id || '', siteName: site ? siteLabel(site) : '',
-          siteIds: formSiteIds, siteNames: formSiteIds.map((sid) => { const s = sitesBzv.find((x) => String(x.id) === String(sid)); return s ? siteLabel(s) : ''; }),
+          siteId: divers ? '' : (site?.id || ''), siteName: divers ? DIVERS_SITE_LABEL : (site ? siteLabel(site) : ''),
+          siteIds: realSiteIds, siteNames: realSiteIds.map((sid) => { const s = sitesBzv.find((x) => String(x.id) === String(sid)); return s ? siteLabel(s) : ''; }),
           requestKind: formKind,
           ...(formKind === 'dotation' ? (dotOther
             ? { beneficiaryName: dotOtherName.trim(), beneficiaryRole: dotOtherRole.trim() }
@@ -857,17 +910,17 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
         const res = await apiFetchJson(`/api/htc/requests/${procReq.request.id}/process`, {
           method: 'POST',
           body: JSON.stringify({
-            action: 'issue', movementDate: procDate || undefined, signatureName: procSigName, signatureImage: procSigImg, swoNumber: procSwo, force,
+            action: 'issue', movementDate: procDate || undefined, signatureName: procSigName, signatureImage: procSigImg, swoNumber: procSwo, beneficiaryName: procBeneficiary, force,
             ...(procReq.request.requestKind === 'component' ? {
               sources: Object.fromEntries((procReq.request.componentLines || []).map((cl) => [
                 cl.id, { itemId: procSources[cl.id]?.itemId || '', ref: procSources[cl.id]?.ref || '' }
               ]))
-            } : {})
+            } : { lineSources: procSources })
           })
         });
         if (res?.movement) printBon(res.movement);
       }
-      setProcReq(null); setProcReason(''); setProcSigImg(''); setProcSigName(''); setProcDate(''); setProcSources({});
+      setProcReq(null); setProcReason(''); setProcSigImg(''); setProcSigName(''); setProcDate(''); setProcSources({}); setProcBeneficiary('');
       await Promise.all([loadRequests(), loadMovements(), loadItems(), loadStats()]);
     } catch (e) {
       if (e?.data?.shortage && !force) {
@@ -890,7 +943,7 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
         body: JSON.stringify({
           lines: lines.map((l) => (l.mode === 'new'
             ? { newItem: { name: l.newName.trim(), location: l.newLocation }, qty: Number(l.qty) }
-            : { itemId: l.itemId, qty: Number(l.qty) })),
+            : { itemId: l.itemId, qty: Number(l.qty), location: l.location || 'entrepot' })),
           movementDate: entryDate || undefined, reason: entryReason,
           senderType: entrySenderType, supplierName: entrySupplier, requesterRole: entrySenderRole,
           smrNumber: entrySmr, beneficiary: entryBeneficiary
@@ -910,6 +963,7 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
     if (!lines.length) return alert('Renseigne au moins un composant avec son GE source.');
     if (!pcSigImg && !pcSigName.trim()) return alert('Signature requise.');
     const site = sitesBzv.find((s) => String(s.id) === String(pcSite));
+    const pcDivers = String(pcSite) === DIVERS_SITE_ID;
     setBusy(true);
     try {
       const res = await apiFetchJson('/api/htc/movements', {
@@ -918,7 +972,7 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
           type: 'component',
           componentLines: lines.map((l) => ({ sourceItemId: l.sourceItemId, sourceRef: l.sourceRef.trim(), component: l.component.trim(), qty: Number(l.qty) })),
           movementDate: pcDate || undefined, reason: pcReason,
-          siteId: site?.id || '', siteName: site ? siteLabel(site) : '',
+          siteId: pcDivers ? '' : (site?.id || ''), siteName: pcDivers ? DIVERS_SITE_LABEL : (site ? siteLabel(site) : ''),
           beneficiary: pcBeneficiary.trim(),
           signatureName: pcSigName, signatureImage: pcSigImg
         })
@@ -936,19 +990,20 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
     if (!recInitial && !recSite) return alert('Site de récupération requis.');
     if (!recInitial && !recReturner.trim()) return alert('Indique qui ramène le matériel.');
     const site = sitesBzv.find((s) => String(s.id) === String(recSite));
+    const recDivers = String(recSite) === DIVERS_SITE_ID;
     setBusy(true);
     try {
       const res = await apiFetchJson('/api/htc/recoveries', {
         method: 'POST',
         body: JSON.stringify({
           initial: recInitial,
-          siteId: site?.id || '', siteName: recInitial ? (recOrigin.trim() || 'Inventaire initial') : (site ? siteLabel(site) : recSite),
+          siteId: recDivers ? '' : (site?.id || ''), siteName: recInitial ? (recOrigin.trim() || 'Inventaire initial') : recDivers ? DIVERS_SITE_LABEL : (site ? siteLabel(site) : recSite),
           returnerName: recReturner.trim(), returnerRole: recInitial ? 'warehouse' : recReturnerRole,
           movementDate: recDate || undefined, reason: recReason,
           signatureName: recSigName, signatureImage: recSigImg,
           lines: lines.map((l) => (l.mode === 'new'
             ? { newItem: { name: l.newName.trim(), location: l.condition !== 'fonctionnel' ? 'entrepot' : l.newLocation }, qty: Number(l.qty), condition: l.condition }
-            : { itemId: l.itemId, qty: Number(l.qty), condition: l.condition }))
+            : { itemId: l.itemId, qty: Number(l.qty), condition: l.condition, location: l.condition !== 'fonctionnel' ? 'entrepot' : (l.location || 'entrepot') }))
         })
       });
       setRecOpen(false);
@@ -967,7 +1022,7 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
     setTransOpen({ mode });
     setTransItem(item?.id || '');
     setTransCond(conds[0] || (mode === 'reinstatement' ? 'a_reparer' : 'hs'));
-    setTransQty(1); setTransAgent(''); setTransBeneficiary('Client HTC'); setTransReason(''); setTransDate('');
+    setTransQty(1); setTransAgent(''); setTransBeneficiary('Client HTC'); setTransDestination('entrepot'); setTransReason(''); setTransDate('');
     setTransSigImg(''); setTransSigName('');
   };
 
@@ -990,7 +1045,7 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
         method: 'POST',
         body: JSON.stringify({
           type: transOpen.mode, itemId: transItem, qty: q, condition: transCond,
-          agentName: transAgent.trim(), beneficiary: transBeneficiary.trim(),
+          agentName: transAgent.trim(), beneficiary: transBeneficiary.trim(), destination: transDestination,
           movementDate: transDate || undefined, reason: transReason,
           signatureName: transSigName, signatureImage: transSigImg
         })
@@ -1085,7 +1140,7 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
 
   const submitReturn = async () => {
     if (!retMv) return;
-    const lines = Object.entries(retLines).filter(([, q]) => Number(q) >= 1).map(([lineId, q]) => ({ lineId, qty: Number(q) }));
+    const lines = Object.entries(retLines).filter(([, q]) => Number(q) >= 1).map(([lineId, q]) => ({ lineId, qty: Number(q), location: retDests[lineId] || '' }));
     if (!lines.length) return alert('Sélectionne au moins une ligne à retourner.');
     setBusy(true);
     try {
@@ -1093,7 +1148,7 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
         method: 'POST',
         body: JSON.stringify({ lines, movementDate: retDate || undefined, signatureName: retSigName, signatureImage: retSigImg, agentName: retAgent, provenance: retProvenance })
       });
-      setRetMv(null); setRetLines({}); setRetSigImg(''); setRetSigName(''); setRetDate(''); setRetAgent(''); setRetProvenance('');
+      setRetMv(null); setRetLines({}); setRetDests({}); setRetSigImg(''); setRetSigName(''); setRetDate(''); setRetAgent(''); setRetProvenance('');
       await Promise.all([loadMovements(), loadItems(), loadStats()]);
       if (res?.movement && window.confirm(`Bon de retour ${res.movement.number} créé. Imprimer ?`)) printBon(res.movement);
     } catch (e) { alert(e.message || 'Erreur.'); }
@@ -1138,6 +1193,9 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
     } catch (e) { alert(e.message || 'Erreur.'); }
     finally { setBusy(false); }
   };
+
+  const ruptureCount = stats?.ruptureCount ?? dash.ruptures;
+  const visibleStockQty = (it) => (stockLoc === 'all' ? (Number(it.stock) || 0) : stockAtLocation(it, stockLoc));
 
   if (!open) return null;
 
@@ -1210,23 +1268,23 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
                   <div className="text-2xl font-extrabold text-indigo-800 mt-1">{stats?.materialOutUnits ?? '—'}</div>
                   <div className="text-[10px] text-indigo-500">{stats?.openExitVouchers ?? 0} bon(s) ouvert(s) →</div>
                 </button>
-                <button onClick={() => setStockLoc('entrepot')}
+                <button onClick={() => { setStockLoc('entrepot'); setStockFilter('all'); }}
                   className="border border-gray-200 bg-white rounded-xl p-3 text-left hover:bg-gray-50 transition-colors">
                   <div className="text-[10px] font-bold uppercase tracking-wide text-gray-500">Stock Entrepôt</div>
-                  <div className="text-2xl font-extrabold text-indigo-800 mt-1">{dash.stockEntrepot}</div>
+                  <div className="text-2xl font-extrabold text-indigo-800 mt-1">{stats?.stockLocations?.entrepot ?? dash.stockEntrepot}</div>
                   <div className="text-[10px] text-gray-400">pièce(s) · {itemsByLoc.entrepot.length} article(s) →</div>
                 </button>
-                <button onClick={() => setStockLoc('magasin')}
+                <button onClick={() => { setStockLoc('magasin'); setStockFilter('all'); }}
                   className="border border-gray-200 bg-white rounded-xl p-3 text-left hover:bg-gray-50 transition-colors">
                   <div className="text-[10px] font-bold uppercase tracking-wide text-gray-500">Stock Magasin</div>
-                  <div className="text-2xl font-extrabold text-indigo-800 mt-1">{dash.stockMagasin}</div>
+                  <div className="text-2xl font-extrabold text-indigo-800 mt-1">{stats?.stockLocations?.magasin ?? dash.stockMagasin}</div>
                   <div className="text-[10px] text-gray-400">buffer · {itemsByLoc.magasin.length} article(s) →</div>
                 </button>
-                <button onClick={() => { setStockLoc('entrepot'); setStockFilter('ruptures'); }}
-                  className={`border rounded-xl p-3 text-left transition-colors ${dash.ruptures ? 'border-rose-300 bg-rose-50 hover:bg-rose-100' : 'border-emerald-200 bg-emerald-50/50 hover:bg-emerald-100'}`}>
-                  <div className={`text-[10px] font-bold uppercase tracking-wide ${dash.ruptures ? 'text-rose-700' : 'text-emerald-700'}`}>Ruptures</div>
-                  <div className={`text-2xl font-extrabold mt-1 ${dash.ruptures ? 'text-rose-700' : 'text-emerald-700'}`}>{dash.ruptures}</div>
-                  <div className={`text-[10px] ${dash.ruptures ? 'text-rose-500' : 'text-emerald-600'}`}>article(s) à 0 →</div>
+                <button onClick={() => { setStockLoc('all'); setStockFilter('ruptures'); }}
+                  className={`border rounded-xl p-3 text-left transition-colors ${ruptureCount ? 'border-rose-300 bg-rose-50 hover:bg-rose-100' : 'border-emerald-200 bg-emerald-50/50 hover:bg-emerald-100'}`}>
+                  <div className={`text-[10px] font-bold uppercase tracking-wide ${ruptureCount ? 'text-rose-700' : 'text-emerald-700'}`}>Ruptures</div>
+                  <div className={`text-2xl font-extrabold mt-1 ${ruptureCount ? 'text-rose-700' : 'text-emerald-700'}`}>{ruptureCount}</div>
+                  <div className={`text-[10px] ${ruptureCount ? 'text-rose-500' : 'text-emerald-600'}`}>article(s) à 0 — tous lieux →</div>
                 </button>
               </div>
               )}
@@ -1241,13 +1299,13 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
                 </div>
               )}
               <div className="flex flex-wrap gap-2 mb-4">
-                {[['entrepot', Warehouse], ['magasin', Store], ['retour', RotateCcw]].map(([loc, Icon]) => (
+                {[['all', Boxes], ['entrepot', Warehouse], ['magasin', Store], ['retour', RotateCcw]].map(([loc, Icon]) => (
                   <button key={loc} onClick={() => setStockLoc(loc)}
                     className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold border ${
                       stockLoc === loc ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-gray-600 border-gray-300 hover:bg-gray-50'
                     }`}>
                     <Icon size={15} />
-                    {loc === 'retour' ? 'Retour Site' : LOCATION_LABEL[loc]}
+                    {loc === 'retour' ? 'Retour Site' : loc === 'all' ? 'Tous' : LOCATION_LABEL[loc]}
                     <span className="text-xs opacity-75">({loc === 'retour' ? items.filter((i) => i.active && Number(i.stockSite) > 0).length : itemsByLoc[loc].length})</span>
                   </button>
                 ))}
@@ -1403,13 +1461,14 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
                     </thead>
                     <tbody>
                       {stockList[stockLoc].map((it) => (
-                        <tr key={it.id} className={`border-t border-gray-100 ${it.stock <= 0 ? 'bg-rose-50/40' : ''}`}>
+                        <tr key={it.id} className={`border-t border-gray-100 ${visibleStockQty(it) <= 0 ? 'bg-rose-50/40' : ''}`}>
                           <td className="px-3 py-2 font-semibold text-gray-800">
-                            <span className="inline-flex items-center gap-1.5">{it.name}{it.stock <= 0 && <AlertTriangle size={13} className="text-rose-500" />}</span>
+                            <span className="inline-flex items-center gap-1.5">{it.name}{visibleStockQty(it) <= 0 && <AlertTriangle size={13} className="text-rose-500" />}</span>
                             <div className="text-[10px] text-gray-400 font-normal">{it.category !== 'other' ? it.category : ''}{it.notes ? ` · ${it.notes}` : ''}</div>
                           </td>
-                          <td className={`px-3 py-2 text-center font-extrabold ${it.stock <= 0 ? 'text-rose-600' : 'text-indigo-700'}`}>
-                            {it.stock ?? 0} <span className="text-[10px] font-semibold text-gray-400">{it.unit}(s)</span>
+                          <td className={`px-3 py-2 text-center font-extrabold ${visibleStockQty(it) <= 0 ? 'text-rose-600' : 'text-indigo-700'}`}>
+                            {visibleStockQty(it)} <span className="text-[10px] font-semibold text-gray-400">{it.unit}(s)</span>
+                            {stockLoc === 'all' && <div className="text-[9px] font-semibold text-gray-400">E : {stockAtLocation(it, 'entrepot')} · M : {stockAtLocation(it, 'magasin')}</div>}
                           </td>
                           <td className="px-3 py-2 text-[10px] font-semibold text-stone-500">
                             {Number(it.stockSite) > 0 ? `${it.stockSite} non fonctionnel(s)` : '—'}
@@ -1435,15 +1494,18 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-3">
                   {stockList[stockLoc].map((it) => (
-                    <div key={it.id} className={`border rounded-xl p-3.5 ${it.stock <= 0 ? 'border-rose-300 bg-rose-50/40' : 'border-gray-200 bg-white'}`}>
+                    <div key={it.id} className={`border rounded-xl p-3.5 ${visibleStockQty(it) <= 0 ? 'border-rose-300 bg-rose-50/40' : 'border-gray-200 bg-white'}`}>
                       <div className="flex items-start justify-between gap-2">
                         <div className="font-semibold text-sm text-gray-800 leading-snug">{it.name}</div>
-                        {it.stock <= 0 && <AlertTriangle size={15} className="text-rose-500 flex-shrink-0 mt-0.5" />}
+                        {visibleStockQty(it) <= 0 && <AlertTriangle size={15} className="text-rose-500 flex-shrink-0 mt-0.5" />}
                       </div>
                       <div className="text-[11px] text-gray-500 mt-0.5">{it.category !== 'other' ? it.category : ''}{it.notes ? ` · ${it.notes}` : ''}</div>
-                      <div className={`text-2xl font-extrabold mt-2 ${it.stock <= 0 ? 'text-rose-600' : 'text-indigo-700'}`}>
-                        {it.stock ?? 0} <span className="text-xs font-semibold text-gray-400">{it.unit}(s)</span>
+                      <div className={`text-2xl font-extrabold mt-2 ${visibleStockQty(it) <= 0 ? 'text-rose-600' : 'text-indigo-700'}`}>
+                        {visibleStockQty(it)} <span className="text-xs font-semibold text-gray-400">{it.unit}(s)</span>
                       </div>
+                      {stockLoc === 'all' && (
+                        <div className="text-[10px] font-semibold text-gray-500">Entrepôt : {stockAtLocation(it, 'entrepot')} · Magasin : {stockAtLocation(it, 'magasin')}</div>
+                      )}
                       {Number(it.stockSite) > 0 && (
                         <div className="text-[10px] font-semibold text-stone-500 mt-0.5">Retour site : {it.stockSite} non fonctionnel(s)</div>
                       )}
@@ -1584,7 +1646,7 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
                           const s = sitesBzv.find((x) => String(x.id) === String(sid));
                           return (
                             <span key={sid} className="inline-flex items-center gap-1 text-xs font-semibold bg-indigo-50 text-indigo-800 border border-indigo-200 rounded-full px-2.5 py-1">
-                              {s ? siteLabel(s) : sid}
+                              {sid === DIVERS_SITE_ID ? DIVERS_SITE_LABEL : (s ? siteLabel(s) : sid)}
                               <button type="button" className="text-indigo-400 hover:text-indigo-800" onClick={() => setFormSiteIds(formSiteIds.filter((x) => x !== sid))}>×</button>
                             </span>
                           );
@@ -1592,8 +1654,13 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
                       </div>
                       <ComboSelect className={inputCls}
                         options={siteOptions.filter((o) => !formSiteIds.includes(o.id))}
-                        value="" onChange={(v) => { if (v && !formSiteIds.includes(v)) setFormSiteIds([...formSiteIds, v]); }}
-                        placeholder="+ Ajouter un site (recherche nom ou ID) —" />
+                        value="" onChange={(v) => {
+                          if (!v) return;
+                          if (v === DIVERS_SITE_ID) { setFormSiteIds([DIVERS_SITE_ID]); return; }
+                          const clean = formSiteIds.filter((x) => x !== DIVERS_SITE_ID);
+                          if (!clean.includes(v)) setFormSiteIds([...clean, v]);
+                        }}
+                        placeholder="+ Ajouter un site (ou DIVERS SITES) —" />
                     </div>
                   )}
                   <div className="grid sm:grid-cols-2 gap-2 mt-3">
@@ -1667,7 +1734,7 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
                         <div className="flex flex-wrap gap-2 mt-2.5">
                           {isManager ? (
                             <>
-                              <button onClick={() => { setProcReq({ mode: 'issue', request: r }); setProcSources({}); setProcDate(''); setProcSigImg(''); setProcSigName(''); setProcSwo(r.swoNumber || ''); }}
+                              <button onClick={() => { setProcReq({ mode: 'issue', request: r }); setProcSources(r.requestKind === 'component' ? {} : Object.fromEntries((r.lines || []).map((l) => [l.id, ['entrepot', 'magasin'].includes(l.location) ? l.location : 'entrepot']))); setProcDate(''); setProcSigImg(''); setProcSigName(''); setProcSwo(r.swoNumber || ''); setProcBeneficiary(r.requestKind === 'dotation' ? (r.beneficiaryName || '') : (r.requesterName || '')); }}
                                 className="text-xs bg-emerald-600 text-white px-3 py-1.5 rounded-lg font-semibold hover:bg-emerald-700 inline-flex items-center gap-1">
                                 <Check size={13} /> {r.requestKind === 'dotation' ? 'Valider → fiche de dotation' : r.requestKind === 'component' ? 'Valider → bon de prélèvement' : 'Valider → bon de sortie'}
                               </button>
@@ -1752,6 +1819,7 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
                           {mv.smrNumber ? <span>N° SMR : <b className="font-mono">{mv.smrNumber}</b></span> : null}
                           {mv.swoNumber ? <span>N° SWO : <b className="font-mono">{mv.swoNumber}</b></span> : null}
                           {mv.beneficiary ? <span>{mv.type === 'dotation' ? 'Agent doté' : 'Bénéficiaire'} : <b>{mv.beneficiary}</b></span> : null}
+                          {mv.createdByName ? <span>Magasinier : <b>{mv.createdByName}</b></span> : null}
                           {mv.agentName && mv.type !== 'entry' ? <span>Agent : <b>{mv.agentName}</b></span> : null}
                           {mv.provenance ? <span>Provenance : <b>{mv.provenance}</b></span> : null}
                         </div>
@@ -1764,7 +1832,7 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
                           <Download size={12} /> PDF
                         </button>
                         {(mv.type === 'exit' || mv.type === 'dotation' || mv.type === 'component') && (mv.status === 'issued' || mv.status === 'partial_return') && (
-                          <button onClick={() => { setRetMv(mv); setRetLines({}); setRetDate(''); setRetSigImg(''); setRetSigName(''); setRetAgent(mv.requesterName || ''); setRetProvenance(mv.siteName || ''); }}
+                          <button onClick={() => { setRetMv(mv); setRetLines({}); setRetDests(Object.fromEntries((mv.lines || []).map((l) => [l.id, ['entrepot', 'magasin'].includes(l.location) ? l.location : 'entrepot']))); setRetDate(''); setRetSigImg(''); setRetSigName(''); setRetAgent(mv.requesterName || ''); setRetProvenance(mv.siteName || ''); }}
                             className="text-xs bg-indigo-600 text-white px-2.5 py-1.5 rounded-lg font-semibold hover:bg-indigo-700 inline-flex items-center gap-1">
                             <RotateCcw size={12} /> Retour
                           </button>
@@ -1952,10 +2020,34 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
                     </div>
                   </div>
                 )}
+                {procReq.request.requestKind !== 'component' && (
+                  <div className="mb-3 border border-indigo-200 bg-indigo-50/40 rounded-xl p-3">
+                    <label className={`${labelCls} text-indigo-900`}>Lieu physique de sortie par article</label>
+                    <div className="space-y-2 mt-1">
+                      {(procReq.request.lines || []).map((l) => {
+                        const it = items.find((x) => String(x.id) === String(l.itemId));
+                        return (
+                          <div key={l.id} className="grid sm:grid-cols-[1.5fr_11rem] gap-2 items-center">
+                            <div className="text-xs font-bold text-gray-700">{l.qty}× {l.itemName}
+                              <div className="text-[10px] text-gray-400 font-normal">Dispo actuelle — Entrepôt : {it ? stockAtLocation(it, 'entrepot') : '—'} · Magasin : {it ? stockAtLocation(it, 'magasin') : '—'}</div>
+                            </div>
+                            <select className={inputCls} value={procSources[l.id] || 'entrepot'}
+                              onChange={(e) => setProcSources({ ...procSources, [l.id]: e.target.value })}>
+                              <option value="entrepot">Entrepôt</option>
+                              <option value="magasin">Magasin (Buffer)</option>
+                            </select>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
                 <label className="text-xs font-semibold text-gray-600">Date de sortie</label>
                 <input type="date" className={`${inputCls} mb-3`} value={procDate} onChange={(e) => setProcDate(e.target.value)} />
                 <label className={labelCls}>N° SWO (ordre de travail)</label>
                 <input className={`${inputCls} mb-3`} placeholder="Ex. SWO-2026-045" value={procSwo} onChange={(e) => setProcSwo(e.target.value)} />
+                <label className={labelCls}>Bénéficiaire — personne qui reçoit le matériel</label>
+                <input className={`${inputCls} mb-3`} placeholder="Nom du bénéficiaire" value={procBeneficiary} onChange={(e) => setProcBeneficiary(e.target.value)} />
                 {(procReq.request.signatureImage || procReq.request.signatureName) ? (
                   <div className="mb-3">
                     <label className={labelCls}>Signature du demandeur (fournie à la demande)</label>
@@ -2014,6 +2106,13 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
                   <input type="checkbox" checked={Number(retLines[l.id] || 0) > 0}
                     onChange={(e) => setRetLines({ ...retLines, [l.id]: e.target.checked ? remaining : 0 })} />
                   <span className="flex-1">{retMv.type === 'component' ? l.component : l.itemName}{retMv.type === 'component' && l.sourceItemName ? <span className="text-gray-400"> — {l.sourceItemName}{l.sourceRef ? ` · ${l.sourceRef}` : ''}</span> : null} <span className="text-gray-400">(reste {remaining})</span></span>
+                  {retMv.type !== 'component' && (
+                    <select className="w-32 border border-gray-300 rounded-lg px-1.5 py-1 text-xs" value={retDests[l.id] || 'entrepot'}
+                      onChange={(e) => setRetDests({ ...retDests, [l.id]: e.target.value })}>
+                      <option value="entrepot">→ Entrepôt</option>
+                      <option value="magasin">→ Magasin</option>
+                    </select>
+                  )}
                   <input type="number" min="0" max={remaining} className="w-20 border border-gray-300 rounded-lg px-2 py-1 text-sm text-center"
                     value={retLines[l.id] ?? 0}
                     onChange={(e) => setRetLines({ ...retLines, [l.id]: Math.min(remaining, Math.max(0, Number(e.target.value) || 0)) })} />
@@ -2256,6 +2355,15 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
                 <input type="date" className={inputCls} value={transDate} disabled={busy} onChange={(e) => setTransDate(e.target.value)} />
               </div>
             )}
+            {transOpen.mode === 'reinstatement' && (
+              <div className="mb-2">
+                <label className={labelCls}>Destination du stock réparé</label>
+                <select className={inputCls} value={transDestination} disabled={busy} onChange={(e) => setTransDestination(e.target.value)}>
+                  <option value="entrepot">Entrepôt</option>
+                  <option value="magasin">Magasin (Buffer)</option>
+                </select>
+              </div>
+            )}
             <div className="mb-2">
               <label className={labelCls}>{transOpen.mode === 'reinstatement' ? 'Motif / réparation effectuée' : 'Motif / référence HTC'}</label>
               <input className={inputCls} placeholder={transOpen.mode === 'reinstatement' ? 'Ex. radiateur réparé au sein de l\'atelier' : 'Ex. restitution au client pour son warehouse central'} value={transReason} disabled={busy} onChange={(e) => setTransReason(e.target.value)} />
@@ -2314,7 +2422,7 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
                 <div className="flex flex-wrap gap-2 mt-3 justify-end">
                   {importResult.rows?.some((r) => r.condition === 'fonctionnel') && (
                     <button className={btnPrimary} onClick={() => {
-                      setEntryLines(importResult.rows.filter((r) => r.condition === 'fonctionnel').map((r) => ({ mode: 'existing', itemId: r.itemId, qty: r.qty, newName: '', newLocation: 'entrepot' })));
+                      setEntryLines(importResult.rows.filter((r) => r.condition === 'fonctionnel').map((r) => ({ mode: 'existing', itemId: r.itemId, qty: r.qty, location: r.location || 'entrepot', newName: '', newLocation: 'entrepot' })));
                       setImportOpen(false); setImportResult(null); setEntryOpen(true);
                     }}>
                       → Bon d'entrée ({importResult.rows.filter((r) => r.condition === 'fonctionnel').length} ligne(s))
@@ -2323,7 +2431,7 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
                   {importResult.rows?.some((r) => r.condition !== 'fonctionnel') && (
                     <button className="bg-sky-700 text-white px-4 py-2 rounded-lg hover:bg-sky-800 font-semibold text-sm disabled:opacity-60 inline-flex items-center gap-2" onClick={() => {
                       setRecLines(importResult.rows.filter((r) => r.condition !== 'fonctionnel')
-                        .map((r) => ({ mode: 'existing', itemId: r.itemId, qty: r.qty, condition: r.condition, newName: '', newLocation: r.location })));
+                        .map((r) => ({ mode: 'existing', itemId: r.itemId, qty: r.qty, condition: r.condition, location: r.location || 'entrepot', newName: '', newLocation: r.location })));
                       setRecInitial(importMode === 'initial'); setImportOpen(false); setImportResult(null); setRecOpen(true);
                     }}>
                       → Bon de récupération ({importResult.rows.filter((r) => r.condition !== 'fonctionnel').length} ligne(s))

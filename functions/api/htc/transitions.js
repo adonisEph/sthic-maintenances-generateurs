@@ -1,6 +1,6 @@
 import { ensureAdminUser, newId, isoNow } from '../_utils/db.js';
 import { json, requireAuth, readJson, ymdToday } from '../_utils/http.js';
-import { isHtcManager, htcZoneOk, allocHtcNumber, mapMovement, htcStockMap } from './_utils.js';
+import { isHtcManager, htcZoneOk, allocHtcNumber, mapMovement, htcStockMap, htcMovementById } from './_utils.js';
 
 // POST /api/htc/transitions — sortie de la quarantaine « Retour Site » (Entrepôt).
 //   type = 'reinstatement' : matériel réparé → réintégré au stock disponible (RI-AAAA-NNNN)
@@ -55,16 +55,19 @@ export async function onRequestPost({ request, env, data }) {
     const movId = newId();
     const number = await allocHtcNumber(env, type);
     const isReinstate = type === 'reinstatement';
+    const requestedDest = String(body?.destination || '').trim();
+    const destination = isReinstate && ['entrepot', 'magasin'].includes(requestedDest) ? requestedDest : 'entrepot';
 
-    // 19 colonnes / 14 binds — location et provenance figées à 'entrepot'/'Entrepôt'
+    // 19 colonnes / 15 binds — la quarantaine vit à l'Entrepôt, mais une
+    // réintégration peut rejoindre physiquement l'Entrepôt ou le Magasin buffer.
     // (la quarantaine Retour Site vit physiquement à l'Entrepôt).
     await env.DB.prepare(
       `INSERT INTO htc_movements (id, number, type, location, movement_date, site_id, site_name, reason,
         requester_name, requester_role, agent_name, provenance, beneficiary,
         signature_name, signature_image, status, created_by, created_at, updated_at)
-       VALUES (?, ?, ?, 'entrepot', ?, '', ?, ?, ?, 'warehouse', ?, 'Entrepôt', ?, ?, ?, 'issued', ?, ?, ?)`
+       VALUES (?, ?, ?, ?, ?, '', ?, ?, ?, 'warehouse', ?, 'Entrepôt', ?, ?, ?, 'issued', ?, ?, ?)`
     ).bind(
-      movId, number, type,
+      movId, number, type, destination,
       String(body?.movementDate || '').trim() || ymdToday(),
       isReinstate ? 'Stock disponible' : 'Client HTC',
       String(body?.reason || '').trim(),
@@ -76,11 +79,9 @@ export async function onRequestPost({ request, env, data }) {
 
     await env.DB.prepare(
       'INSERT INTO htc_movement_lines (id, movement_id, item_id, item_name, location, qty, qty_returned, item_condition) VALUES (?, ?, ?, ?, ?, ?, 0, ?)'
-    ).bind(newId(), movId, item.id, item.name, 'entrepot', qty, condition).run();
+    ).bind(newId(), movId, item.id, item.name, destination, qty, condition).run();
 
-    const mov = await env.DB.prepare(
-      'SELECT m.*, rm.number AS return_of_number FROM htc_movements m LEFT JOIN htc_movements rm ON rm.id = m.return_of_movement_id WHERE m.id = ?'
-    ).bind(movId).first();
+    const mov = await htcMovementById(env, movId);
     const ml = await env.DB.prepare('SELECT * FROM htc_movement_lines WHERE movement_id = ?').bind(movId).all();
     return json({ ok: true, movement: mapMovement(mov, ml?.results || []) }, { status: 201 });
   } catch (e) {

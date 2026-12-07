@@ -57,7 +57,7 @@ import {
   isInNextMonth
 } from './utils/calculations';
 
-const APP_VERSION = '6.43.3';
+const APP_VERSION = '6.44.0';
 const APP_VERSION_STORAGE_KEY = 'gma_app_version_seen';
 const APP_VERSION_SNOOZED_AT_KEY = 'gma_app_update_snoozed_at';
 const APP_VERSION_DISMISSED_KEY = 'gma_app_update_dismissed_for';
@@ -230,6 +230,9 @@ const GeneratorMaintenanceApp = () => {
   const [menuOpenHtc, setMenuOpenHtc] = useState(true);
   const [showHtcWarehouse, setShowHtcWarehouse] = useState(false);
   const [htcInitialTab, setHtcInitialTab] = useState('stock');
+  const [htcInitialStockLoc, setHtcInitialStockLoc] = useState('entrepot');
+  const [htcInitialStockFilter, setHtcInitialStockFilter] = useState('all');
+  const [htcInitialMovementType, setHtcInitialMovementType] = useState('all');
   const [warehouseSection, setWarehouseSection] = useState('vidanges'); // dashboard magasinier : 'vidanges' | 'htc'
   const [finalizeBusy, setFinalizeBusy] = useState(false);
   const [hideProcessButtonsOverride, setHideProcessButtonsOverride] = useState(false);
@@ -9307,7 +9310,7 @@ return (
                   {warehouseSection === 'htc' ? (
                     <HtcDashboard
                       apiFetchJson={apiFetchJson}
-                      onOpenModule={(tab) => { setHtcInitialTab(tab); setShowHtcWarehouse(true); }}
+                      onOpenModule={(tab, opts = {}) => { setHtcInitialTab(tab); setHtcInitialStockLoc(opts.stockLoc || 'entrepot'); setHtcInitialStockFilter(opts.stockFilter || 'all'); setHtcInitialMovementType(opts.movementType || 'all'); setShowHtcWarehouse(true); }}
                     />
                   ) : (
                   <WarehouseDashboard
@@ -10497,6 +10500,9 @@ return (
           isManager={isWarehouse || isAdmin}
           sites={sites.filter((s) => String(s?.zone || 'BZV/POOL').trim().toUpperCase() === 'BZV/POOL')}
           initialTab={htcInitialTab}
+          initialStockLoc={htcInitialStockLoc}
+          initialStockFilter={htcInitialStockFilter}
+          initialMovementType={htcInitialMovementType}
         />
 
         <DeleteSiteConfirmModal

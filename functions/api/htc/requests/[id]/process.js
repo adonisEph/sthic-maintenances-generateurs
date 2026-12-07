@@ -1,6 +1,6 @@
 import { ensureAdminUser, newId, isoNow } from '../../../_utils/db.js';
 import { json, requireAuth, readJson, ymdToday } from '../../../_utils/http.js';
-import { isHtcManager, htcZoneOk, allocHtcNumber, htcStockMap, mapRequest, mapMovement } from '../../_utils.js';
+import { isHtcManager, htcZoneOk, allocHtcNumber, htcStockLocationMap, mapRequest, mapMovement, htcMovementById } from '../../_utils.js';
 
 // POST { action: 'issue' | 'reject', rejectReason?, movementDate?, signatureName?, signatureImage?, force? }
 // issue  -> crée le BON DE SORTIE (BS-AAAA-NNNN) + lie la demande
@@ -64,6 +64,7 @@ export async function onRequestPost({ request, env, data, params }) {
       if (!signatureName && !signatureImage) {
         return json({ error: 'Signature du demandeur requise (dessinée ou nom tapé).' }, { status: 400 });
       }
+      const beneficiaryInput = String(body?.beneficiaryName || '').trim();
 
       const movementDate = String(body?.movementDate || '').trim() || ymdToday();
       const movId = newId();
@@ -81,7 +82,7 @@ export async function onRequestPost({ request, env, data, params }) {
         String(req.requester_name || ''), String(req.requester_role || ''),
         req.requested_by_user_id ? String(req.requested_by_user_id) : null,
         id, String(req.swo_number || ''),
-        String(req.beneficiary_name || '').trim(), String(req.beneficiary_role || '').trim(),
+        (beneficiaryInput || String(req.beneficiary_name || '').trim() || String(req.requester_name || '').trim()), String(req.beneficiary_role || '').trim(),
         signatureName, signatureImage && signatureImage.startsWith('data:image') ? signatureImage.slice(0, 60000) : '',
         String(data.user.id), now, now
       ).run();
@@ -98,7 +99,7 @@ export async function onRequestPost({ request, env, data, params }) {
         "UPDATE htc_requests SET status = 'issued', exit_movement_id = ?, processed_by = ?, processed_at = ?, updated_at = ? WHERE id = ?"
       ).bind(movId, String(data.user.id), now, now, id).run();
 
-      const mov = await env.DB.prepare('SELECT * FROM htc_movements WHERE id = ?').bind(movId).first();
+      const mov = await htcMovementById(env, movId);
       const clOut = await env.DB.prepare('SELECT * FROM htc_component_lines WHERE movement_id = ?').bind(movId).all();
       const reqRow = await env.DB.prepare('SELECT * FROM htc_requests WHERE id = ?').bind(id).first();
       return json({
@@ -112,13 +113,31 @@ export async function onRequestPost({ request, env, data, params }) {
     const lines = linesRes?.results || [];
     if (!lines.length) return json({ error: 'Demande sans article.' }, { status: 409 });
 
-    // Contrôle stock : alerte si sortie > dispo (confirmation via force)
-    const stock = await htcStockMap(env);
-    const shortages = [];
+    // Contrôle stock par lieu physique : alerte si sortie > dispo (confirmation via force).
+    // Les lignes d'une même demande sont agrégées par article+lieu — deux lignes de
+    // 5 unités sur un stock de 8 doivent déclencher une pénurie de 10 vs 8.
+    // Le magasinier peut choisir le lieu physique de prélèvement ligne par ligne ;
+    // sinon on conserve le lieu proposé par la demande, avec Entrepôt par défaut.
+    const lineSources = body?.lineSources && typeof body.lineSources === 'object' ? body.lineSources : {};
+    const sourceLocation = (l) => {
+      const chosen = String(lineSources[l.id] || '').trim();
+      if (['entrepot', 'magasin'].includes(chosen)) return chosen;
+      return ['entrepot', 'magasin'].includes(String(l.location || '')) ? String(l.location) : 'entrepot';
+    };
+    const stockByLoc = await htcStockLocationMap(env);
+    const needed = new Map();
     for (const l of lines) {
-      const avail = Number(stock[l.item_id] || 0);
-      if (Number(l.qty) > avail) {
-        shortages.push({ itemId: l.item_id, itemName: l.item_name, requested: Number(l.qty), available: avail });
+      const loc = sourceLocation(l);
+      const key = `${l.item_id}\u001f${loc}`;
+      const cur = needed.get(key) || { itemId: l.item_id, itemName: l.item_name, location: loc, requested: 0 };
+      cur.requested += Number(l.qty || 0);
+      needed.set(key, cur);
+    }
+    const shortages = [];
+    for (const n of needed.values()) {
+      const avail = Number(stockByLoc[n.itemId]?.[n.location] || 0);
+      if (n.requested > avail) {
+        shortages.push({ itemId: n.itemId, itemName: n.itemName, location: n.location, requested: n.requested, available: avail });
       }
     }
     if (shortages.length && !body?.force) {
@@ -138,10 +157,13 @@ export async function onRequestPost({ request, env, data, params }) {
     const isDotation = String(req.request_kind || 'site') === 'dotation';
     const movType = isDotation ? 'dotation' : 'exit';
     const number = await allocHtcNumber(env, movType);
-    const mainLoc = String(lines[0].location || 'entrepot');
+    const mainLoc = sourceLocation(lines[0]);
 
     const swoNumber = String(body?.swoNumber || req.swo_number || '').trim();
-    const beneficiary = isDotation ? String(req.beneficiary_name || '').trim() : '';
+    const beneficiaryInput = String(body?.beneficiaryName || '').trim();
+    const beneficiary = isDotation
+      ? String(req.beneficiary_name || '').trim()
+      : beneficiaryInput || String(req.requester_name || '').trim();
     const beneficiaryRole = isDotation ? String(req.beneficiary_role || '').trim() : '';
 
     await env.DB.prepare(
@@ -161,16 +183,20 @@ export async function onRequestPost({ request, env, data, params }) {
     ).run();
 
     for (const l of lines) {
+      const loc = sourceLocation(l);
       await env.DB.prepare(
         'INSERT INTO htc_movement_lines (id, movement_id, item_id, item_name, location, qty, qty_returned) VALUES (?, ?, ?, ?, ?, ?, 0)'
-      ).bind(newId(), movId, l.item_id, l.item_name || '', l.location || '', Number(l.qty)).run();
+      ).bind(newId(), movId, l.item_id, l.item_name || '', loc, Number(l.qty)).run();
+      if (loc !== String(l.location || '')) {
+        await env.DB.prepare('UPDATE htc_request_lines SET location = ? WHERE id = ?').bind(loc, l.id).run();
+      }
     }
 
     await env.DB.prepare(
       "UPDATE htc_requests SET status = 'issued', exit_movement_id = ?, processed_by = ?, processed_at = ?, updated_at = ? WHERE id = ?"
     ).bind(movId, String(data.user.id), now, now, id).run();
 
-    const mov = await env.DB.prepare('SELECT * FROM htc_movements WHERE id = ?').bind(movId).first();
+    const mov = await htcMovementById(env, movId);
     const ml = await env.DB.prepare('SELECT * FROM htc_movement_lines WHERE movement_id = ?').bind(movId).all();
     const reqRow = await env.DB.prepare('SELECT * FROM htc_requests WHERE id = ?').bind(id).first();
     const rl = await env.DB.prepare('SELECT * FROM htc_request_lines WHERE request_id = ?').bind(id).all();

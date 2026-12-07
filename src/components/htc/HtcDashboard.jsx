@@ -12,12 +12,17 @@ const STATUS_CLS = {
   returned: 'bg-emerald-100 text-emerald-900 border-emerald-200',
   cancelled: 'bg-gray-100 text-gray-500 border-gray-200'
 };
-const TYPE_LABEL = { exit: 'Sortie', entry: 'Entrée', return: 'Retour', recovery: 'Récupération' };
+const TYPE_LABEL = { exit: 'Sortie', entry: 'Entrée', return: 'Retour', recovery: 'Récupération', reinstatement: 'Réintégration', client_return: 'Remise client', dotation: 'Dotation', component: 'Prélèvement', component_return: 'Retour prélèv.' };
 const TYPE_CLS = {
   exit: 'bg-orange-100 text-orange-900 border-orange-200',
   entry: 'bg-emerald-100 text-emerald-900 border-emerald-200',
   return: 'bg-indigo-100 text-indigo-900 border-indigo-200',
-  recovery: 'bg-sky-100 text-sky-900 border-sky-200'
+  recovery: 'bg-sky-100 text-sky-900 border-sky-200',
+  reinstatement: 'bg-emerald-100 text-emerald-900 border-emerald-200',
+  client_return: 'bg-purple-100 text-purple-900 border-purple-200',
+  dotation: 'bg-violet-100 text-violet-900 border-violet-200',
+  component: 'bg-amber-100 text-amber-900 border-amber-200',
+  component_return: 'bg-amber-100 text-amber-900 border-amber-200'
 };
 const fmtDate = (v) => {
   if (!v) return '—';
@@ -54,21 +59,31 @@ const HtcDashboard = ({ apiFetchJson, onOpenModule }) => {
   useEffect(() => { refresh().catch(() => {}); }, [refresh]);
 
   const active = items.filter((i) => i.active);
+  const stockAt = (it, loc) => {
+    const v = it?.stockByLocation?.[loc];
+    if (v !== undefined && v !== null) return Number(v) || 0;
+    return String(it?.location || '') === loc ? (Number(it?.stock) || 0) : 0;
+  };
+  const countAt = (loc) => active.filter((i) => {
+    const anyPhysical = stockAt(i, 'entrepot') !== 0 || stockAt(i, 'magasin') !== 0;
+    return stockAt(i, loc) !== 0 || (!anyPhysical && i.location === loc);
+  }).length;
   const stockByLoc = {
-    entrepot: active.filter((i) => i.location === 'entrepot').reduce((s, i) => s + (Number(i.stock) || 0), 0),
-    magasin: active.filter((i) => i.location === 'magasin').reduce((s, i) => s + (Number(i.stock) || 0), 0)
+    entrepot: stats?.stockLocations?.entrepot ?? active.reduce((s, i) => s + stockAt(i, 'entrepot'), 0),
+    magasin: stats?.stockLocations?.magasin ?? active.reduce((s, i) => s + stockAt(i, 'magasin'), 0)
   };
   const ruptures = active.filter((i) => Number(i.stock) <= 0);
+  const ruptureCount = stats?.ruptureCount ?? ruptures.length;
 
-  const kpi = (label, value, sub, cls, Icon) => (
-    <div className={`border rounded-xl p-4 ${cls}`}>
+  const kpi = (label, value, sub, cls, Icon, onClick) => (
+    <button type="button" onClick={onClick} className={`border rounded-xl p-4 text-left w-full transition-transform hover:-translate-y-0.5 ${cls}`}>
       <div className="flex items-center justify-between">
         <div className="text-[10px] font-bold uppercase tracking-wide opacity-80">{label}</div>
         <Icon size={16} className="opacity-60" />
       </div>
       <div className="text-3xl font-extrabold mt-1.5">{value}</div>
       <div className="text-[11px] opacity-70 mt-0.5">{sub}</div>
-    </div>
+    </button>
   );
 
   return (
@@ -84,11 +99,11 @@ const HtcDashboard = ({ apiFetchJson, onOpenModule }) => {
       </div>
 
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-5">
-        {kpi('Demandes en attente', stats?.pendingRequests ?? '—', 'à traiter', 'border-amber-300 bg-amber-50 text-amber-900', ClipboardList)}
-        {kpi('Matériel dehors', stats?.materialOutUnits ?? '—', `${stats?.openExitVouchers ?? 0} bon(s) ouvert(s)`, 'border-orange-200 bg-orange-50 text-orange-900', PackageMinus)}
-        {kpi('Stock Entrepôt', stockByLoc.entrepot, `${active.filter((i) => i.location === 'entrepot').length} article(s)`, 'border-indigo-200 bg-indigo-50/60 text-indigo-900', Warehouse)}
-        {kpi('Stock Magasin', stockByLoc.magasin, `${active.filter((i) => i.location === 'magasin').length} article(s)`, 'border-sky-200 bg-sky-50/70 text-sky-900', Store)}
-        {kpi('Ruptures', ruptures.length, 'article(s) à 0', ruptures.length ? 'border-rose-300 bg-rose-50 text-rose-800' : 'border-emerald-200 bg-emerald-50/60 text-emerald-800', AlertTriangle)}
+        {kpi('Demandes en attente', stats?.pendingRequests ?? '—', 'à traiter', 'border-amber-300 bg-amber-50 text-amber-900', ClipboardList, () => onOpenModule('demandes'))}
+        {kpi('Matériel dehors', stats?.materialOutUnits ?? '—', `${stats?.openExitVouchers ?? 0} bon(s) ouvert(s)`, 'border-orange-200 bg-orange-50 text-orange-900', PackageMinus, () => onOpenModule('bons', { movementType: 'dehors' }))}
+        {kpi('Stock Entrepôt', stockByLoc.entrepot, `${countAt('entrepot')} article(s)`, 'border-indigo-200 bg-indigo-50/60 text-indigo-900', Warehouse, () => onOpenModule('stock', { stockLoc: 'entrepot', stockFilter: 'all' }))}
+        {kpi('Stock Magasin', stockByLoc.magasin, `${countAt('magasin')} article(s)`, 'border-sky-200 bg-sky-50/70 text-sky-900', Store, () => onOpenModule('stock', { stockLoc: 'magasin', stockFilter: 'all' }))}
+        {kpi('Ruptures', ruptureCount, 'article(s) à 0 — tous lieux', ruptureCount ? 'border-rose-300 bg-rose-50 text-rose-800' : 'border-emerald-200 bg-emerald-50/60 text-emerald-800', AlertTriangle, () => onOpenModule('stock', { stockLoc: 'all', stockFilter: 'ruptures' }))}
       </div>
 
       {stats && (
@@ -122,7 +137,7 @@ const HtcDashboard = ({ apiFetchJson, onOpenModule }) => {
                   <span className="text-[10px] text-gray-400 ml-auto">{fmtDate(r.createdAt)}</span>
                 </div>
                 <div className="text-xs text-gray-600 mt-0.5">
-                  <b>{r.requesterName}</b>{r.siteName ? ` → ${r.siteName}` : ''} · {r.lines.map((l) => `${l.qty}× ${l.itemName}`).join(' · ')}
+                  <b>{r.requesterName}</b>{r.siteName ? ` → ${r.siteName}` : ''} · {(r.requestKind === 'component' ? (r.componentLines || []).map((l) => `${l.qty}× ${l.component}`) : r.lines.map((l) => `${l.qty}× ${l.itemName}`)).join(' · ')}
                 </div>
               </button>
             ))}
@@ -148,7 +163,7 @@ const HtcDashboard = ({ apiFetchJson, onOpenModule }) => {
                   <span className="text-[10px] text-gray-400 ml-auto">{fmtDate(mv.movementDate)} · {LOCATION_LABEL[mv.location] || mv.location}</span>
                 </div>
                 <div className="text-xs text-gray-600 mt-0.5">
-                  {mv.requesterName ? <><b>{mv.requesterName}</b> · </> : null}{mv.lines.map((l) => `${l.qty}× ${l.itemName}`).join(' · ')}
+                  {mv.requesterName ? <><b>{mv.requesterName}</b> · </> : null}{((mv.type === 'component' || mv.type === 'component_return') ? (mv.componentLines || []).map((l) => `${l.qty}× ${l.component}`) : mv.lines.map((l) => `${l.qty}× ${l.itemName}`)).join(' · ')}
                 </div>
               </button>
             ))}

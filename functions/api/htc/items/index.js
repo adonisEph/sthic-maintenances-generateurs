@@ -1,6 +1,6 @@
 import { ensureAdminUser, newId, isoNow } from '../../_utils/db.js';
 import { json, requireAuth, readJson } from '../../_utils/http.js';
-import { isHtcManager, canHtcRequest, htcZoneOk, htcStockMap, mapItem } from '../_utils.js';
+import { isHtcManager, canHtcRequest, htcZoneOk, htcStockMap, htcStockLocationMap, mapItem } from '../_utils.js';
 
 export async function onRequestGet({ env, data, request }) {
   try {
@@ -20,8 +20,9 @@ export async function onRequestGet({ env, data, request }) {
     const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
     const res = await env.DB.prepare(`SELECT * FROM htc_items ${where} ORDER BY name COLLATE NOCASE`).bind(...binds).all();
     const stock = await htcStockMap(env, location || null);
+    const stockLocs = await htcStockLocationMap(env);
 
-    return json({ ok: true, items: (res?.results || []).map((r) => mapItem(r, stock)) });
+    return json({ ok: true, items: (res?.results || []).map((r) => mapItem(r, stock, stockLocs)) });
   } catch (e) {
     return json({ error: e?.message || 'Erreur serveur.' }, { status: 500 });
   }

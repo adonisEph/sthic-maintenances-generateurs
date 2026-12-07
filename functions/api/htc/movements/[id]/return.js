@@ -1,6 +1,6 @@
 import { ensureAdminUser, newId, isoNow } from '../../../_utils/db.js';
 import { json, requireAuth, readJson, ymdToday } from '../../../_utils/http.js';
-import { isHtcManager, htcZoneOk, allocHtcNumber, mapMovement } from '../../_utils.js';
+import { isHtcManager, htcZoneOk, allocHtcNumber, mapMovement, recomputeHtcMovementReturns, htcMovementById } from '../../_utils.js';
 
 // POST /api/htc/movements/{exitId}/return
 // { lines:[{lineId, qty}], movementDate?, signatureName?, signatureImage?, reason? }
@@ -17,7 +17,12 @@ export async function onRequestPost({ request, env, data, params }) {
     if (!exit) return json({ error: 'Bon de sortie introuvable.' }, { status: 404 });
     if (!['exit', 'dotation', 'component'].includes(exit.type)) return json({ error: 'Les retours se rattachent à un bon de sortie, de dotation ou de prélèvement.' }, { status: 400 });
     if (exit.status === 'cancelled') return json({ error: 'Bon de sortie annulé.' }, { status: 409 });
-    if (exit.status === 'returned') return json({ error: 'Bon de sortie déjà totalement retourné.' }, { status: 409 });
+
+    // Recalcule d'abord les restes depuis les retours non annulés : un ancien
+    // compteur dénormalisé ne doit ni bloquer un retour légitime ni en permettre un excessif.
+    await recomputeHtcMovementReturns(env, exitId);
+    const freshStatus = await env.DB.prepare('SELECT status FROM htc_movements WHERE id = ?').bind(exitId).first();
+    if (freshStatus?.status === 'returned') return json({ error: 'Bon de sortie déjà totalement retourné.' }, { status: 409 });
 
     const body = await readJson(request);
 
@@ -77,15 +82,11 @@ export async function onRequestPost({ request, env, data, params }) {
         await env.DB.prepare(
           'INSERT INTO htc_component_lines (id, movement_id, component, qty, qty_returned, source_item_id, source_item_name, source_ref, created_at) VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?)'
         ).bind(newId(), movId, c.cl.component, c.qty, c.cl.source_item_id || '', c.cl.source_item_name || '', c.cl.source_ref || '', now).run();
-        await env.DB.prepare('UPDATE htc_component_lines SET qty_returned = qty_returned + ? WHERE id = ?').bind(c.qty, c.cl.id).run();
       }
 
-      const updated = await env.DB.prepare('SELECT qty, qty_returned FROM htc_component_lines WHERE movement_id = ?').bind(exitId).all();
-      const allDone = (updated?.results || []).every((l) => Number(l.qty_returned || 0) >= Number(l.qty));
-      await env.DB.prepare('UPDATE htc_movements SET status = ?, updated_at = ? WHERE id = ?')
-        .bind(allDone ? 'returned' : 'partial_return', now, exitId).run();
+      await recomputeHtcMovementReturns(env, exitId);
 
-      const mov = await env.DB.prepare('SELECT m.*, rm.number AS return_of_number FROM htc_movements m LEFT JOIN htc_movements rm ON rm.id = m.return_of_movement_id WHERE m.id = ?').bind(movId).first();
+      const mov = await htcMovementById(env, movId);
       const clOut = await env.DB.prepare('SELECT * FROM htc_component_lines WHERE movement_id = ?').bind(movId).all();
       return json({ ok: true, movement: mapMovement(mov, [], clOut?.results || []) }, { status: 201 });
     }
@@ -104,7 +105,9 @@ export async function onRequestPost({ request, env, data, params }) {
       const remaining = Number(el.qty) - Number(el.qty_returned || 0);
       if (!Number.isFinite(qty) || qty < 1) return json({ error: 'Quantité retournée invalide.' }, { status: 400 });
       if (qty > remaining) return json({ error: `Retour > restant pour « ${el.item_name} » (reste ${remaining}).` }, { status: 400 });
-      clean.push({ el, qty });
+      const chosenLoc = String(l?.location || '').trim();
+      const location = ['entrepot', 'magasin'].includes(chosenLoc) ? chosenLoc : String(el.location || 'entrepot');
+      clean.push({ el, qty, location });
     }
 
     const signatureName = String(body?.signatureName || '').trim();
@@ -124,7 +127,7 @@ export async function onRequestPost({ request, env, data, params }) {
         signature_name, signature_image, status, created_by, created_at, updated_at)
        VALUES (?, ?, 'return', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'issued', ?, ?, ?)`
     ).bind(
-      movId, number, String(exit.location || 'entrepot'),
+      movId, number, String(clean[0]?.location || exit.location || 'entrepot'),
       String(body?.movementDate || '').trim() || ymdToday(),
       String(exit.site_id || ''), String(exit.site_name || ''),
       String(body?.reason || exit.reason || ''),
@@ -141,17 +144,12 @@ export async function onRequestPost({ request, env, data, params }) {
     for (const c of clean) {
       await env.DB.prepare(
         'INSERT INTO htc_movement_lines (id, movement_id, item_id, item_name, location, qty, qty_returned) VALUES (?, ?, ?, ?, ?, ?, 0)'
-      ).bind(newId(), movId, c.el.item_id, c.el.item_name || '', c.el.location || '', c.qty).run();
-      await env.DB.prepare('UPDATE htc_movement_lines SET qty_returned = qty_returned + ? WHERE id = ?').bind(c.qty, c.el.id).run();
+      ).bind(newId(), movId, c.el.item_id, c.el.item_name || '', c.location || c.el.location || '', c.qty).run();
     }
 
-    // Statut du bon de sortie : returned si toutes les lignes sont soldées, sinon partial_return
-    const updated = await env.DB.prepare('SELECT qty, qty_returned FROM htc_movement_lines WHERE movement_id = ?').bind(exitId).all();
-    const allDone = (updated?.results || []).every((l) => Number(l.qty_returned || 0) >= Number(l.qty));
-    await env.DB.prepare('UPDATE htc_movements SET status = ?, updated_at = ? WHERE id = ?')
-      .bind(allDone ? 'returned' : 'partial_return', now, exitId).run();
+    await recomputeHtcMovementReturns(env, exitId);
 
-    const mov = await env.DB.prepare('SELECT m.*, rm.number AS return_of_number FROM htc_movements m LEFT JOIN htc_movements rm ON rm.id = m.return_of_movement_id WHERE m.id = ?').bind(movId).first();
+    const mov = await htcMovementById(env, movId);
     const ml = await env.DB.prepare('SELECT * FROM htc_movement_lines WHERE movement_id = ?').bind(movId).all();
     return json({ ok: true, movement: mapMovement(mov, ml?.results || []) }, { status: 201 });
   } catch (e) {

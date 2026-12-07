@@ -1,6 +1,6 @@
 import { ensureAdminUser, newId, isoNow } from '../_utils/db.js';
 import { json, requireAuth, readJson, ymdToday } from '../_utils/http.js';
-import { isHtcManager, htcZoneOk, allocHtcNumber, mapMovement, HTC_CONDITIONS } from './_utils.js';
+import { isHtcManager, htcZoneOk, allocHtcNumber, mapMovement, htcMovementById, HTC_CONDITIONS } from './_utils.js';
 
 // POST /api/htc/recoveries — BON DE RÉCUPÉRATION (RC-AAAA-NNNN)
 // Matériel ramené d'un site qui n'a JAMAIS transité par le stock STHIC
@@ -72,13 +72,16 @@ export async function onRequestPost({ request, env, data }) {
         ).run();
         item = { id: nid, name, location, unit: String(ni.unit || 'pièce') };
       }
-      const lineLoc = condition !== 'fonctionnel' ? 'entrepot' : String(item.location || 'entrepot');
+      const chosenLoc = String(l?.location || '').trim();
+      const lineLoc = condition !== 'fonctionnel'
+        ? 'entrepot'
+        : (['entrepot', 'magasin'].includes(chosenLoc) ? chosenLoc : String(item.location || 'entrepot'));
       clean.push({ item, qty, condition, lineLoc });
     }
 
     const movId = newId();
     const number = await allocHtcNumber(env, 'recovery');
-    const mainLoc = String(clean[0].item.location || 'entrepot');
+    const mainLoc = String(clean[0].lineLoc || 'entrepot');
 
     await env.DB.prepare(
       `INSERT INTO htc_movements (id, number, type, location, movement_date, site_id, site_name, reason,
@@ -101,7 +104,7 @@ export async function onRequestPost({ request, env, data }) {
       ).bind(newId(), movId, c.item.id, c.item.name, c.lineLoc, c.qty, c.condition).run();
     }
 
-    const mov = await env.DB.prepare('SELECT * FROM htc_movements WHERE id = ?').bind(movId).first();
+    const mov = await htcMovementById(env, movId);
     const ml = await env.DB.prepare('SELECT * FROM htc_movement_lines WHERE movement_id = ?').bind(movId).all();
     return json({ ok: true, movement: mapMovement(mov, ml?.results || []) }, { status: 201 });
   } catch (e) {

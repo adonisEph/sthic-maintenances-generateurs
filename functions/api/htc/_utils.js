@@ -96,8 +96,106 @@ export async function htcStockMap(env, location = null) {
   return map;
 }
 
-export function mapItem(r, stockMap) {
+// Détail du stock disponible par lieu physique (l.location des lignes de bon).
+// Le lieu déclaré sur la fiche article reste une information catalogue : seule
+// cette agrégation représente ce qui est réellement présent à l'Entrepôt / au Magasin.
+export async function htcStockLocationMap(env) {
+  const res = await env.DB.prepare(
+    `SELECT l.item_id AS item_id, l.location AS location,
+            SUM(CASE WHEN m.type IN ('entry', 'return', 'reinstatement') THEN l.qty
+                     WHEN m.type = 'recovery' AND l.item_condition = 'fonctionnel' THEN l.qty
+                     WHEN m.type IN ('exit', 'dotation') THEN -l.qty ELSE 0 END) AS stock
+     FROM htc_movement_lines l
+     JOIN htc_movements m ON m.id = l.movement_id
+     WHERE m.status != 'cancelled' AND l.location IN ('entrepot', 'magasin')
+     GROUP BY l.item_id, l.location`
+  ).all();
+  const map = {};
+  for (const r of res?.results || []) {
+    if (!map[r.item_id]) map[r.item_id] = { entrepot: 0, magasin: 0 };
+    if (r.location === 'entrepot' || r.location === 'magasin') {
+      map[r.item_id][r.location] = Number(r.stock || 0);
+    }
+  }
+  return map;
+}
+
+// Recalcule qty_returned + statut d'un bon de sortie/dotation/prélèvement depuis
+// les bons de retour NON annulés. Source de vérité = le registre des retours,
+// pas un compteur mutable (un retour annulé redevient donc du matériel dehors).
+export async function recomputeHtcMovementReturns(env, exitId) {
+  const exit = await env.DB.prepare('SELECT id, type, status FROM htc_movements WHERE id = ?').bind(exitId).first();
+  if (!exit || exit.status === 'cancelled') return;
+
+  const finish = async (lines, keyOf, table) => {
+    const retRes = table === 'component'
+      ? await env.DB.prepare(
+          `SELECT rl.component, rl.source_item_id, rl.source_ref, SUM(rl.qty) AS qty
+           FROM htc_component_lines rl
+           JOIN htc_movements rm ON rm.id = rl.movement_id
+           WHERE rm.return_of_movement_id = ? AND rm.type = 'component_return' AND rm.status != 'cancelled'
+           GROUP BY rl.component, rl.source_item_id, rl.source_ref`
+        ).bind(exitId).all()
+      : await env.DB.prepare(
+          `SELECT rl.item_id, SUM(rl.qty) AS qty
+           FROM htc_movement_lines rl
+           JOIN htc_movements rm ON rm.id = rl.movement_id
+           WHERE rm.return_of_movement_id = ? AND rm.type = 'return' AND rm.status != 'cancelled'
+           GROUP BY rl.item_id`
+        ).bind(exitId).all();
+    const leftByKey = new Map();
+    for (const r of retRes?.results || []) leftByKey.set(keyOf(r), Number(r.qty || 0));
+
+    let anyReturned = false;
+    let allDone = lines.length > 0;
+    for (const line of lines) {
+      const key = keyOf(line);
+      const left = Number(leftByKey.get(key) || 0);
+      const alloc = Math.max(0, Math.min(Number(line.qty || 0), left));
+      leftByKey.set(key, left - alloc);
+      if (alloc > 0) anyReturned = true;
+      if (alloc < Number(line.qty || 0)) allDone = false;
+      if (Number(line.qty_returned || 0) !== alloc) {
+        await env.DB.prepare(`UPDATE ${table === 'component' ? 'htc_component_lines' : 'htc_movement_lines'} SET qty_returned = ? WHERE id = ?`)
+          .bind(alloc, line.id).run();
+      }
+    }
+
+    const status = allDone ? 'returned' : anyReturned ? 'partial_return' : 'issued';
+    await env.DB.prepare('UPDATE htc_movements SET status = ?, updated_at = ? WHERE id = ?')
+      .bind(status, new Date().toISOString(), exitId).run();
+  };
+
+  if (exit.type === 'component') {
+    const lines = (await env.DB.prepare('SELECT * FROM htc_component_lines WHERE movement_id = ? ORDER BY rowid').bind(exitId).all())?.results || [];
+    const keyOf = (l) => [l.component || '', l.source_item_id || '', l.source_ref || ''].join('\u001f');
+    await finish(lines, keyOf, 'component');
+    return;
+  }
+
+  if (!['exit', 'dotation'].includes(exit.type)) return;
+  const lines = (await env.DB.prepare('SELECT * FROM htc_movement_lines WHERE movement_id = ? ORDER BY rowid').bind(exitId).all())?.results || [];
+  await finish(lines, (l) => String(l.item_id || ''), 'movement');
+}
+
+const HTC_MOVEMENT_SELECT = `
+  SELECT m.*, rm.number AS return_of_number,
+         COALESCE(NULLIF(u.technician_name, ''), u.email, '') AS created_by_name
+  FROM htc_movements m
+  LEFT JOIN htc_movements rm ON rm.id = m.return_of_movement_id
+  LEFT JOIN users u ON u.id = m.created_by`;
+
+export async function htcMovementById(env, id) {
+  return env.DB.prepare(`${HTC_MOVEMENT_SELECT} WHERE m.id = ?`).bind(id).first();
+}
+
+export function mapItem(r, stockMap, stockLocMap = null) {
   const cell = stockMap ? stockMap[r.id] : null;
+  const locCell = stockLocMap ? stockLocMap[r.id] : null;
+  const stockByLocation = {
+    entrepot: Number(locCell?.entrepot || 0),
+    magasin: Number(locCell?.magasin || 0)
+  };
   return {
     id: r.id,
     name: r.name,
@@ -107,6 +205,9 @@ export function mapItem(r, stockMap) {
     notes: r.notes || '',
     active: Number(r.active) === 1,
     stock: cell ? Number(cell.stock || 0) : (stockMap ? 0 : null),
+    stockByLocation,
+    stockEntrepot: stockByLocation.entrepot,
+    stockMagasin: stockByLocation.magasin,
     stockSite: cell ? Number(cell.stockSite || 0) : 0,
     siteCond: cell?.siteCond || { defectueux: 0, a_reparer: 0, hs: 0 },
     createdAt: r.created_at,
@@ -186,6 +287,7 @@ export function mapMovement(r, lines, compLines) {
     signatureImage: r.signature_image || '',
     status: r.status || 'issued',
     createdBy: r.created_by || '',
+    createdByName: r.created_by_name || '',
     createdAt: r.created_at,
     lines: (lines || []).map((l) => ({
       id: l.id,

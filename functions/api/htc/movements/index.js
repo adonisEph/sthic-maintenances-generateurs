@@ -1,6 +1,6 @@
 import { ensureAdminUser, newId, isoNow } from '../../_utils/db.js';
 import { json, requireAuth, readJson, ymdToday } from '../../_utils/http.js';
-import { isHtcManager, canHtcRequest, htcZoneOk, allocHtcNumber, mapMovement, HTC_ZONE } from '../_utils.js';
+import { isHtcManager, canHtcRequest, htcZoneOk, allocHtcNumber, mapMovement, htcMovementById, HTC_ZONE } from '../_utils.js';
 
 export async function onRequestGet({ env, data, request }) {
   try {
@@ -46,8 +46,11 @@ export async function onRequestGet({ env, data, request }) {
     }
 
     const res = await env.DB.prepare(
-      `SELECT m.*, rm.number AS return_of_number FROM htc_movements m
+      `SELECT m.*, rm.number AS return_of_number,
+              COALESCE(NULLIF(u.technician_name, ''), u.email, '') AS created_by_name
+       FROM htc_movements m
        LEFT JOIN htc_movements rm ON rm.id = m.return_of_movement_id
+       LEFT JOIN users u ON u.id = m.created_by
        WHERE ${clauses.join(' AND ')} ORDER BY m.movement_date DESC, m.created_at DESC LIMIT 500`
     ).bind(...binds).all();
     const rows = res?.results || [];
@@ -140,7 +143,7 @@ export async function onRequestPost({ request, env, data }) {
         ).bind(newId(), movId, c.component, c.qty, c.it.id, c.it.name, c.ref, now).run();
       }
 
-      const mov = await env.DB.prepare('SELECT * FROM htc_movements WHERE id = ?').bind(movId).first();
+      const mov = await htcMovementById(env, movId);
       const cl = await env.DB.prepare('SELECT * FROM htc_component_lines WHERE movement_id = ?').bind(movId).all();
       return json({ ok: true, movement: mapMovement(mov, [], cl?.results || []) }, { status: 201 });
     }
@@ -165,7 +168,9 @@ export async function onRequestPost({ request, env, data }) {
       if (itemId) {
         const it = items.get(itemId);
         if (!it) return json({ error: 'Article introuvable.' }, { status: 400 });
-        clean.push({ item: it, qty });
+        const chosenLoc = String(l?.location || '').trim();
+        const lineLoc = ['entrepot', 'magasin'].includes(chosenLoc) ? chosenLoc : String(it.location || 'entrepot');
+        clean.push({ item: it, qty, lineLoc });
         continue;
       }
       // Article créé à la volée : réception d'un matériel jamais catalogué.
@@ -190,7 +195,7 @@ export async function onRequestPost({ request, env, data }) {
         ).run();
         it = { id: nid, name, location, unit: 'pièce' };
       }
-      clean.push({ item: it, qty });
+      clean.push({ item: it, qty, lineLoc: String(it.location || 'entrepot') });
     }
 
     const signatureName = String(body?.signatureName || '').trim();
@@ -198,7 +203,7 @@ export async function onRequestPost({ request, env, data }) {
 
     const movId = newId();
     const number = await allocHtcNumber(env, 'entry');
-    const mainLoc = String(clean[0].item.location || 'entrepot');
+    const mainLoc = String(clean[0].lineLoc || 'entrepot');
 
     const senderType = ['htc', 'supplier'].includes(String(body?.senderType || '')) ? String(body.senderType) : '';
 
@@ -224,10 +229,10 @@ export async function onRequestPost({ request, env, data }) {
     for (const l of clean) {
       await env.DB.prepare(
         'INSERT INTO htc_movement_lines (id, movement_id, item_id, item_name, location, qty, qty_returned) VALUES (?, ?, ?, ?, ?, ?, 0)'
-      ).bind(newId(), movId, l.item.id, l.item.name, l.item.location, l.qty).run();
+      ).bind(newId(), movId, l.item.id, l.item.name, l.lineLoc || l.item.location, l.qty).run();
     }
 
-    const mov = await env.DB.prepare('SELECT * FROM htc_movements WHERE id = ?').bind(movId).first();
+    const mov = await htcMovementById(env, movId);
     const ml = await env.DB.prepare('SELECT * FROM htc_movement_lines WHERE movement_id = ?').bind(movId).all();
     return json({ ok: true, movement: mapMovement(mov, ml?.results || []) }, { status: 201 });
   } catch (e) {

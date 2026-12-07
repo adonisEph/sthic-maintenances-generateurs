@@ -1,6 +1,6 @@
 import { ensureAdminUser, isoNow } from '../../_utils/db.js';
 import { json, requireAuth, readJson } from '../../_utils/http.js';
-import { isHtcManager, canHtcRequest, htcZoneOk, mapMovement } from '../_utils.js';
+import { isHtcManager, canHtcRequest, htcZoneOk, mapMovement, recomputeHtcMovementReturns, htcMovementById } from '../_utils.js';
 
 // GET — détail d'un bon (+ lignes) : magasinier, ou le demandeur propriétaire.
 export async function onRequestGet({ env, data, params }) {
@@ -11,9 +11,7 @@ export async function onRequestGet({ env, data, params }) {
     if (!htcZoneOk(data)) return json({ error: 'Zone non couverte.' }, { status: 403 });
 
     const id = String(params?.id || '');
-    const mov = await env.DB.prepare(
-      'SELECT m.*, rm.number AS return_of_number FROM htc_movements m LEFT JOIN htc_movements rm ON rm.id = m.return_of_movement_id WHERE m.id = ?'
-    ).bind(id).first();
+    const mov = await htcMovementById(env, id);
     if (!mov) return json({ error: 'Bon introuvable.' }, { status: 404 });
 
     const owner = String(mov.requested_by_user_id || '') === String(data.user.id);
@@ -49,6 +47,9 @@ export async function onRequestPatch({ request, env, data, params }) {
     if (Number(hasReturns?.c || 0) > 0) return json({ error: 'Impossible : des retours sont rattachés à ce bon.' }, { status: 409 });
 
     await env.DB.prepare("UPDATE htc_movements SET status = 'cancelled', updated_at = ? WHERE id = ?").bind(isoNow(), id).run();
+    if (['return', 'component_return'].includes(String(mov.type || '')) && mov.return_of_movement_id) {
+      await recomputeHtcMovementReturns(env, mov.return_of_movement_id);
+    }
     if (mov.request_id) {
       await env.DB.prepare("UPDATE htc_requests SET status = 'pending', exit_movement_id = NULL, processed_by = NULL, processed_at = NULL, updated_at = ? WHERE id = ?").bind(isoNow(), mov.request_id).run();
     }
