@@ -45,7 +45,6 @@ export async function onRequestPost({ request, env, data }) {
       if (!HTC_CONDITIONS.includes(condition)) return json({ error: 'Condition invalide.' }, { status: 400 });
 
       let item = null;
-      let niLoc = '';
       const itemId = String(l?.itemId || '').trim();
       // Règle métier : tout matériel non fonctionnel ramené de site est
       // stocké physiquement à l'Entrepôt (quarantaine Retour Site), quel que
@@ -55,37 +54,28 @@ export async function onRequestPost({ request, env, data }) {
         if (!item) return json({ error: 'Article introuvable.' }, { status: 400 });
       } else {
         // Création à la volée : matériel ramené jamais géré par STHIC.
-        // Anti-doublon STRICT par désignation (comme le flux d'entrée) : un même
-        // matériel = une seule fiche catalogue, le lieu physique vit sur les lignes.
         const ni = l?.newItem || {};
         const name = String(ni.name || '').trim();
         const location = String(ni.location || '').trim();
         if (!name) return json({ error: 'Désignation requise pour un nouvel article.' }, { status: 400 });
         if (!['entrepot', 'magasin'].includes(location)) return json({ error: 'Lieu invalide pour un nouvel article.' }, { status: 400 });
-        niLoc = location;
-        item = await env.DB.prepare('SELECT * FROM htc_items WHERE LOWER(TRIM(name)) = LOWER(?) ORDER BY created_at LIMIT 1').bind(name).first();
-        if (!item) {
-          const nid = newId();
-          await env.DB.prepare(
-            'INSERT INTO htc_items (id, name, category, location, unit, notes, active, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?)'
-          ).bind(
-            nid, name,
-            String(ni.category || 'other').trim() || 'other',
-            location,
-            String(ni.unit || 'pièce').trim() || 'pièce',
-            String(ni.notes || '').trim(),
-            String(data.user.id), now, now
-          ).run();
-          item = { id: nid, name, location, unit: String(ni.unit || 'pièce') };
-        }
+        const nid = newId();
+        await env.DB.prepare(
+          'INSERT INTO htc_items (id, name, category, location, unit, notes, active, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?)'
+        ).bind(
+          nid, name,
+          String(ni.category || 'other').trim() || 'other',
+          location,
+          String(ni.unit || 'pièce').trim() || 'pièce',
+          String(ni.notes || '').trim(),
+          String(data.user.id), now, now
+        ).run();
+        item = { id: nid, name, location, unit: String(ni.unit || 'pièce') };
       }
       const chosenLoc = String(l?.location || '').trim();
-      // Quarantaine = defectueux/a_reparer/hs → Entrepôt (Retour Site), sans choix.
-      // Distribuable (neuf/fonctionnel) → Magasin par défaut conformément à la
-      // politique, le magasinier peut déroger si la réalité physique l'impose.
-      const lineLoc = ['defectueux', 'a_reparer', 'hs'].includes(condition)
+      const lineLoc = condition !== 'fonctionnel'
         ? 'entrepot'
-        : (['entrepot', 'magasin'].includes(chosenLoc) ? chosenLoc : (niLoc === 'magasin' || niLoc === 'entrepot' ? niLoc : 'magasin'));
+        : (['entrepot', 'magasin'].includes(chosenLoc) ? chosenLoc : String(item.location || 'entrepot'));
       clean.push({ item, qty, condition, lineLoc });
     }
 

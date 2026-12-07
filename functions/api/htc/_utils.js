@@ -4,7 +4,7 @@ export const HTC_ZONE = 'BZV/POOL';
 
 const NUM_PREFIX = { exit: 'BS', entry: 'BE', return: 'BR', recovery: 'RC', request: 'DM', reinstatement: 'RI', client_return: 'RM', dotation: 'DT', component: 'PC' };
 
-export const HTC_CONDITIONS = ['neuf', 'fonctionnel', 'defectueux', 'a_reparer', 'hs'];
+export const HTC_CONDITIONS = ['fonctionnel', 'defectueux', 'a_reparer', 'hs'];
 
 export function isHtcManager(data) {
   const r = String(data?.user?.role || '');
@@ -54,31 +54,20 @@ export async function allocHtcNumber(env, kind) {
   throw new Error('Impossible d\'allouer un numéro de bon (conflit). Réessaie.');
 }
 
-// Seaux de stock (politique métier) :
-//   neuf      = matériel jamais sorti — entrées (BE) + retours/récupérations à l'état neuf − sorties puisées dans le neuf
-//   occasion  = matériel en bon état déjà sorti ou réparé — récupérations « fonctionnel », réintégrations, retours d'occasion
-//   quarantaine (Retour Site, Entrepôt) = defectueux / a_reparer / hs — Σ récupérations − Σ réintégrations − Σ remises client
-// Une ligne de réintégration joue deux rôles : +1 occasion (à sa destination) et −1 dans
-// le seau de quarantaine de sa condition d'origine — c'est une conversion, pas un simple flux.
-const NEUF_CASE = `CASE WHEN m.type IN ('entry', 'return') AND l.item_condition = 'neuf' THEN l.qty
-     WHEN m.type = 'recovery' AND l.item_condition = 'neuf' THEN l.qty
-     WHEN m.type IN ('exit', 'dotation') AND l.item_condition = 'neuf' THEN -l.qty ELSE 0 END`;
-const OCCASION_CASE = `CASE WHEN m.type IN ('entry', 'return') AND l.item_condition = 'fonctionnel' THEN l.qty
-     WHEN m.type = 'recovery' AND l.item_condition = 'fonctionnel' THEN l.qty
-     WHEN m.type = 'reinstatement' THEN l.qty
-     WHEN m.type IN ('exit', 'dotation') AND l.item_condition = 'fonctionnel' THEN -l.qty ELSE 0 END`;
-const QUARANTINE_CASE = `CASE WHEN m.type = 'recovery' AND l.item_condition IN ('defectueux', 'a_reparer', 'hs') THEN l.qty
-     WHEN m.type IN ('reinstatement', 'client_return') THEN -l.qty ELSE 0 END`;
-
-// Stock global par article (bons non annulés). Renvoie pour chaque article :
-// { stock, stockNeuf, stockOccasion, stockSite, siteCond } — avec stock = neuf + occasion.
+// Stock calculé par article (bons non annulés) :
+//   stock     = Σ entrées + Σ retours BS + Σ réintégrations + Σ récupérations « fonctionnel » − Σ sorties
+//   stockSite = Σ récupérations non-fonctionnelles − Σ réintégrations − Σ remises client HTC
+// siteCond  = même découpe par condition d'origine (defectueux / a_reparer / hs).
+// Renvoie { [itemId]: { stock, stockSite, siteCond } } pour le lieu donné (lieu stocké par ligne).
 export async function htcStockMap(env, location = null) {
   const locClause = location ? 'AND l.location = ?' : '';
   const stmt = `
     SELECT l.item_id AS item_id,
-           SUM(${NEUF_CASE}) AS stock_neuf,
-           SUM(${OCCASION_CASE}) AS stock_occasion,
-           SUM(${QUARANTINE_CASE}) AS stock_site,
+           SUM(CASE WHEN m.type IN ('entry', 'return', 'reinstatement') THEN l.qty
+                    WHEN m.type = 'recovery' AND l.item_condition = 'fonctionnel' THEN l.qty
+                    WHEN m.type IN ('exit', 'dotation') THEN -l.qty ELSE 0 END) AS stock,
+           SUM(CASE WHEN m.type = 'recovery' AND l.item_condition != 'fonctionnel' THEN l.qty
+                    WHEN m.type IN ('reinstatement', 'client_return') THEN -l.qty ELSE 0 END) AS stock_site,
            SUM(CASE WHEN m.type = 'recovery' AND l.item_condition = 'defectueux' THEN l.qty
                     WHEN m.type IN ('reinstatement', 'client_return') AND l.item_condition = 'defectueux' THEN -l.qty ELSE 0 END) AS site_defectueux,
            SUM(CASE WHEN m.type = 'recovery' AND l.item_condition = 'a_reparer' THEN l.qty
@@ -94,12 +83,8 @@ export async function htcStockMap(env, location = null) {
     : await env.DB.prepare(stmt).all();
   const map = {};
   for (const r of res?.results || []) {
-    const neuf = Number(r.stock_neuf || 0);
-    const occasion = Number(r.stock_occasion || 0);
     map[r.item_id] = {
-      stock: neuf + occasion,
-      stockNeuf: neuf,
-      stockOccasion: occasion,
+      stock: Number(r.stock || 0),
       stockSite: Number(r.stock_site || 0),
       siteCond: {
         defectueux: Number(r.site_defectueux || 0),
@@ -111,15 +96,15 @@ export async function htcStockMap(env, location = null) {
   return map;
 }
 
-// Détail du stock DISTRIBUABLE par lieu physique, ventilé neuf / occasion.
+// Détail du stock disponible par lieu physique (l.location des lignes de bon).
 // Le lieu déclaré sur la fiche article reste une information catalogue : seule
 // cette agrégation représente ce qui est réellement présent à l'Entrepôt / au Magasin.
-// Renvoie { [itemId]: { entrepot: {neuf,occasion,total}, magasin: {...} } }.
 export async function htcStockLocationMap(env) {
   const res = await env.DB.prepare(
     `SELECT l.item_id AS item_id, l.location AS location,
-            SUM(${NEUF_CASE}) AS neuf,
-            SUM(${OCCASION_CASE}) AS occasion
+            SUM(CASE WHEN m.type IN ('entry', 'return', 'reinstatement') THEN l.qty
+                     WHEN m.type = 'recovery' AND l.item_condition = 'fonctionnel' THEN l.qty
+                     WHEN m.type IN ('exit', 'dotation') THEN -l.qty ELSE 0 END) AS stock
      FROM htc_movement_lines l
      JOIN htc_movements m ON m.id = l.movement_id
      WHERE m.status != 'cancelled' AND l.location IN ('entrepot', 'magasin')
@@ -127,16 +112,9 @@ export async function htcStockLocationMap(env) {
   ).all();
   const map = {};
   for (const r of res?.results || []) {
-    if (!map[r.item_id]) {
-      map[r.item_id] = {
-        entrepot: { neuf: 0, occasion: 0, total: 0 },
-        magasin: { neuf: 0, occasion: 0, total: 0 }
-      };
-    }
+    if (!map[r.item_id]) map[r.item_id] = { entrepot: 0, magasin: 0 };
     if (r.location === 'entrepot' || r.location === 'magasin') {
-      const neuf = Number(r.neuf || 0);
-      const occasion = Number(r.occasion || 0);
-      map[r.item_id][r.location] = { neuf, occasion, total: neuf + occasion };
+      map[r.item_id][r.location] = Number(r.stock || 0);
     }
   }
   return map;
@@ -214,16 +192,9 @@ export async function htcMovementById(env, id) {
 export function mapItem(r, stockMap, stockLocMap = null) {
   const cell = stockMap ? stockMap[r.id] : null;
   const locCell = stockLocMap ? stockLocMap[r.id] : null;
-  const bucket = (loc) => {
-    const c = locCell?.[loc] || {};
-    const neuf = Number(c.neuf || 0);
-    const occasion = Number(c.occasion || 0);
-    return { neuf, occasion, total: Number(c.total ?? neuf + occasion) };
-  };
-  const buckets = { entrepot: bucket('entrepot'), magasin: bucket('magasin') };
   const stockByLocation = {
-    entrepot: buckets.entrepot.total,
-    magasin: buckets.magasin.total
+    entrepot: Number(locCell?.entrepot || 0),
+    magasin: Number(locCell?.magasin || 0)
   };
   return {
     id: r.id,
@@ -234,10 +205,7 @@ export function mapItem(r, stockMap, stockLocMap = null) {
     notes: r.notes || '',
     active: Number(r.active) === 1,
     stock: cell ? Number(cell.stock || 0) : (stockMap ? 0 : null),
-    stockNeuf: cell ? Number(cell.stockNeuf || 0) : 0,
-    stockOccasion: cell ? Number(cell.stockOccasion || 0) : 0,
     stockByLocation,
-    bucketsByLocation: buckets,
     stockEntrepot: stockByLocation.entrepot,
     stockMagasin: stockByLocation.magasin,
     stockSite: cell ? Number(cell.stockSite || 0) : 0,
