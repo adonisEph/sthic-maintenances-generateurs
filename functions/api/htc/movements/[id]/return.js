@@ -142,9 +142,11 @@ export async function onRequestPost({ request, env, data, params }) {
     ).run();
 
     for (const c of clean) {
+      // La ligne de retour hérite l'état (neuf/occasion) de la ligne de sortie
+      // d'origine : le seau crédité est exactement celui qui avait été puisé.
       await env.DB.prepare(
-        'INSERT INTO htc_movement_lines (id, movement_id, item_id, item_name, location, qty, qty_returned) VALUES (?, ?, ?, ?, ?, ?, 0)'
-      ).bind(newId(), movId, c.el.item_id, c.el.item_name || '', c.location || c.el.location || '', c.qty).run();
+        'INSERT INTO htc_movement_lines (id, movement_id, item_id, item_name, location, qty, qty_returned, item_condition) VALUES (?, ?, ?, ?, ?, ?, 0, ?)'
+      ).bind(newId(), movId, c.el.item_id, c.el.item_name || '', c.location || c.el.location || '', c.qty, String(c.el.item_condition || 'neuf')).run();
     }
 
     await recomputeHtcMovementReturns(env, exitId);

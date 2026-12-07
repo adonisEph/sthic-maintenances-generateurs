@@ -113,31 +113,40 @@ export async function onRequestPost({ request, env, data, params }) {
     const lines = linesRes?.results || [];
     if (!lines.length) return json({ error: 'Demande sans article.' }, { status: 409 });
 
-    // Contrôle stock par lieu physique : alerte si sortie > dispo (confirmation via force).
-    // Les lignes d'une même demande sont agrégées par article+lieu — deux lignes de
-    // 5 unités sur un stock de 8 doivent déclencher une pénurie de 10 vs 8.
-    // Le magasinier peut choisir le lieu physique de prélèvement ligne par ligne ;
-    // sinon on conserve le lieu proposé par la demande, avec Entrepôt par défaut.
+    // Contrôle stock par lieu physique ET par seau (neuf/occasion) : alerte si la
+    // sortie dépasse le disponible du seau choisi (confirmation via force).
+    // Le magasinier choisit ligne par ligne le lieu de prélèvement et le seau —
+    // neuf = jamais sorti, occasion (fonctionnel) = retour site bon état / réparé.
     const lineSources = body?.lineSources && typeof body.lineSources === 'object' ? body.lineSources : {};
+    const lineBuckets = body?.lineBuckets && typeof body.lineBuckets === 'object' ? body.lineBuckets : {};
     const sourceLocation = (l) => {
       const chosen = String(lineSources[l.id] || '').trim();
       if (['entrepot', 'magasin'].includes(chosen)) return chosen;
-      return ['entrepot', 'magasin'].includes(String(l.location || '')) ? String(l.location) : 'entrepot';
+      return ['entrepot', 'magasin'].includes(String(l.location || '')) ? String(l.location) : 'magasin';
+    };
+    const sourceBucket = (l) => {
+      const chosen = String(lineBuckets[l.id] || '').trim();
+      return ['neuf', 'fonctionnel'].includes(chosen) ? chosen : 'neuf';
     };
     const stockByLoc = await htcStockLocationMap(env);
+    const availOf = (itemId, loc, bucket) => {
+      const cell = stockByLoc[itemId]?.[loc];
+      return Number(bucket === 'neuf' ? cell?.neuf || 0 : cell?.occasion || 0);
+    };
     const needed = new Map();
     for (const l of lines) {
       const loc = sourceLocation(l);
-      const key = `${l.item_id}\u001f${loc}`;
-      const cur = needed.get(key) || { itemId: l.item_id, itemName: l.item_name, location: loc, requested: 0 };
+      const bucket = sourceBucket(l);
+      const key = `${l.item_id}\u001f${loc}\u001f${bucket}`;
+      const cur = needed.get(key) || { itemId: l.item_id, itemName: l.item_name, location: loc, bucket, requested: 0 };
       cur.requested += Number(l.qty || 0);
       needed.set(key, cur);
     }
     const shortages = [];
     for (const n of needed.values()) {
-      const avail = Number(stockByLoc[n.itemId]?.[n.location] || 0);
+      const avail = availOf(n.itemId, n.location, n.bucket);
       if (n.requested > avail) {
-        shortages.push({ itemId: n.itemId, itemName: n.itemName, location: n.location, requested: n.requested, available: avail });
+        shortages.push({ itemId: n.itemId, itemName: n.itemName, location: n.location, bucket: n.bucket, requested: n.requested, available: avail });
       }
     }
     if (shortages.length && !body?.force) {
@@ -185,8 +194,8 @@ export async function onRequestPost({ request, env, data, params }) {
     for (const l of lines) {
       const loc = sourceLocation(l);
       await env.DB.prepare(
-        'INSERT INTO htc_movement_lines (id, movement_id, item_id, item_name, location, qty, qty_returned) VALUES (?, ?, ?, ?, ?, ?, 0)'
-      ).bind(newId(), movId, l.item_id, l.item_name || '', loc, Number(l.qty)).run();
+        'INSERT INTO htc_movement_lines (id, movement_id, item_id, item_name, location, qty, qty_returned, item_condition) VALUES (?, ?, ?, ?, ?, ?, 0, ?)'
+      ).bind(newId(), movId, l.item_id, l.item_name || '', loc, Number(l.qty), sourceBucket(l)).run();
       if (loc !== String(l.location || '')) {
         await env.DB.prepare('UPDATE htc_request_lines SET location = ? WHERE id = ?').bind(loc, l.id).run();
       }

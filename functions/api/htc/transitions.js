@@ -56,7 +56,11 @@ export async function onRequestPost({ request, env, data }) {
     const number = await allocHtcNumber(env, type);
     const isReinstate = type === 'reinstatement';
     const requestedDest = String(body?.destination || '').trim();
-    const destination = isReinstate && ['entrepot', 'magasin'].includes(requestedDest) ? requestedDest : 'entrepot';
+    // Politique métier : le réparé rejoint le stock distribuable au Magasin (Buffer)
+    // par défaut — dérogation possible si la réalité physique l'impose.
+    const destination = isReinstate
+      ? (['entrepot', 'magasin'].includes(requestedDest) ? requestedDest : 'magasin')
+      : 'entrepot';
 
     // 19 colonnes / 15 binds — la quarantaine vit à l'Entrepôt, mais une
     // réintégration peut rejoindre physiquement l'Entrepôt ou le Magasin buffer.

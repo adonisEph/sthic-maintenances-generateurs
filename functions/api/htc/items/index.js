@@ -41,6 +41,13 @@ export async function onRequestPost({ request, env, data }) {
     if (!name) return json({ error: 'Désignation requise.' }, { status: 400 });
     if (!['entrepot', 'magasin'].includes(location)) return json({ error: 'Lieu invalide (entrepot|magasin).' }, { status: 400 });
 
+    // Un même matériel = une seule fiche catalogue : le stock par lieu physique
+    // est porté par les lignes de bons, pas par des fiches en double.
+    const dup = await env.DB.prepare('SELECT id FROM htc_items WHERE LOWER(TRIM(name)) = LOWER(?) LIMIT 1').bind(name).first();
+    if (dup) {
+      return json({ error: `« ${name} » existe déjà au catalogue — inutile de créer un doublon : les entrées en Entrepôt/Magasin se font par les bons, le stock par lieu suit.` }, { status: 409 });
+    }
+
     const id = newId();
     const now = isoNow();
     await env.DB.prepare(

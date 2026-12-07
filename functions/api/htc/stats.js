@@ -37,13 +37,21 @@ export async function onRequestGet({ env, data }) {
        WHERE x.remaining > 0`
     ).first();
 
-    // Totaux physiques par lieu, calculés directement sur le registre des lignes
-    // (entrées/retours/réintégrations/récupérations fonctionnelles − sorties/dotations).
+    // Totaux physiques par lieu, calculés directement sur le registre des lignes,
+    // avec ventilation neuf / occasion (le distribuable = neuf + occasion).
     const stockLocMap = await htcStockLocationMap(env);
-    const stockLocations = { entrepot: 0, magasin: 0 };
+    const stockLocations = {
+      entrepot: 0, magasin: 0,
+      entrepotNeuf: 0, entrepotOccasion: 0,
+      magasinNeuf: 0, magasinOccasion: 0
+    };
     for (const cell of Object.values(stockLocMap)) {
-      stockLocations.entrepot += Number(cell?.entrepot || 0);
-      stockLocations.magasin += Number(cell?.magasin || 0);
+      stockLocations.entrepot += Number(cell?.entrepot?.total || 0);
+      stockLocations.magasin += Number(cell?.magasin?.total || 0);
+      stockLocations.entrepotNeuf += Number(cell?.entrepot?.neuf || 0);
+      stockLocations.entrepotOccasion += Number(cell?.entrepot?.occasion || 0);
+      stockLocations.magasinNeuf += Number(cell?.magasin?.neuf || 0);
+      stockLocations.magasinOccasion += Number(cell?.magasin?.occasion || 0);
     }
 
     // Ruptures catalogue : stock global à zéro ou négatif. La liste est renvoyée
@@ -54,9 +62,10 @@ export async function onRequestGet({ env, data }) {
          FROM htc_items i
          LEFT JOIN (
            SELECT l.item_id,
-                  SUM(CASE WHEN m.type IN ('entry', 'return', 'reinstatement') THEN l.qty
-                           WHEN m.type = 'recovery' AND l.item_condition = 'fonctionnel' THEN l.qty
-                           WHEN m.type IN ('exit', 'dotation') THEN -l.qty ELSE 0 END) AS stock
+                  SUM(CASE WHEN m.type IN ('entry', 'return') AND l.item_condition IN ('neuf', 'fonctionnel') THEN l.qty
+                           WHEN m.type = 'recovery' AND l.item_condition IN ('neuf', 'fonctionnel') THEN l.qty
+                           WHEN m.type = 'reinstatement' THEN l.qty
+                           WHEN m.type IN ('exit', 'dotation') AND l.item_condition IN ('neuf', 'fonctionnel') THEN -l.qty ELSE 0 END) AS stock
            FROM htc_movement_lines l
            JOIN htc_movements m ON m.id = l.movement_id
            WHERE m.status != 'cancelled'

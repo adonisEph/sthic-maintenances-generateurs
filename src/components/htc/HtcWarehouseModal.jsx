@@ -15,7 +15,7 @@ const DIVERS_SITE_ID = '__DIVERS_SITES__';
 const DIVERS_SITE_LABEL = 'DIVERS SITES';
 const TYPE_LABEL = { exit: 'Sortie', entry: 'Entrée', return: 'Retour', recovery: 'Récupération', reinstatement: 'Réintégration', client_return: 'Remise client', dotation: 'Dotation', component: 'Prélèvement', component_return: 'Retour prélèv.' };
 const TYPE_BON = { exit: 'BON DE SORTIE', entry: "BON D'ENTRÉE", return: 'BON DE RETOUR', recovery: 'BON DE RÉCUPÉRATION', reinstatement: 'BON DE RÉINTÉGRATION', client_return: 'BON DE REMISE CLIENT', dotation: 'FICHE DE DOTATION', component: 'BON DE PRÉLÈVEMENT DE COMPOSANTS', component_return: 'BON DE RETOUR DE COMPOSANTS' };
-const CONDITION_LABEL = { fonctionnel: 'Fonctionnel', defectueux: 'Défectueux', a_reparer: 'À réparer', hs: 'HS' };
+const CONDITION_LABEL = { neuf: 'Neuf', fonctionnel: 'Fonctionnel (occasion)', defectueux: 'Défectueux', a_reparer: 'À réparer', hs: 'HS' };
 const STATUS_LABEL = {
   pending: 'En attente', issued: 'Traitée', rejected: 'Refusée', cancelled: 'Annulée',
   partial_return: 'Retour partiel', returned: 'Retournée'
@@ -302,7 +302,7 @@ const LinesEditor = ({ items, lines, setLines, disabled }) => {
 
 // ---------- Lignes bon de récupération (article existant OU à la volée + condition) ----------
 const RecoveryLinesEditor = ({ items, lines, setLines, disabled, inputCls }) => {
-  const blank = { mode: 'existing', itemId: '', qty: 1, condition: 'fonctionnel', location: 'entrepot', newName: '', newLocation: 'entrepot' };
+  const blank = { mode: 'existing', itemId: '', qty: 1, condition: 'fonctionnel', location: 'magasin', newName: '', newLocation: 'magasin' };
   const addLine = () => setLines([...lines, { ...blank }]);
   const setLine = (i, patch) => setLines(lines.map((l, idx) => (idx === i ? { ...l, ...patch } : l)));
   const rmLine = (i) => setLines(lines.filter((_, idx) => idx !== i));
@@ -328,11 +328,14 @@ const RecoveryLinesEditor = ({ items, lines, setLines, disabled, inputCls }) => 
               <div>
                 <label className={sub}>Désignation *</label>
                 <input className={inputCls} placeholder="Ex. Radiateur 30 KVA Yanmar" value={l.newName} disabled={disabled} onChange={(e) => setLine(i, { newName: e.target.value })} />
+                {l.newName.trim() && items.some((it) => it.name.trim().toLowerCase() === l.newName.trim().toLowerCase()) && (
+                  <div className="text-[10px] font-semibold text-amber-600 mt-0.5">Déjà au catalogue — la fiche existante sera réutilisée (pas de doublon).</div>
+                )}
               </div>
               <div>
                 <label className={sub}>Lieu</label>
-                <select className={inputCls} value={l.condition !== 'fonctionnel' ? 'entrepot' : l.newLocation}
-                  disabled={disabled || l.condition !== 'fonctionnel'}
+                <select className={inputCls} value={['defectueux','a_reparer','hs'].includes(l.condition) ? 'entrepot' : l.newLocation}
+                  disabled={disabled || ['defectueux','a_reparer','hs'].includes(l.condition)}
                   onChange={(e) => setLine(i, { newLocation: e.target.value })}>
                   <option value="entrepot">Entrepôt</option>
                   <option value="magasin">Magasin (Buffer)</option>
@@ -349,8 +352,8 @@ const RecoveryLinesEditor = ({ items, lines, setLines, disabled, inputCls }) => 
               </div>
               <div>
                 <label className={sub}>Lieu d'entrée</label>
-                <select className={inputCls} value={l.condition !== 'fonctionnel' ? 'entrepot' : (l.location || 'entrepot')}
-                  disabled={disabled || l.condition !== 'fonctionnel'}
+                <select className={inputCls} value={['defectueux','a_reparer','hs'].includes(l.condition) ? 'entrepot' : (l.location || 'entrepot')}
+                  disabled={disabled || ['defectueux','a_reparer','hs'].includes(l.condition)}
                   onChange={(e) => setLine(i, { location: e.target.value })}>
                   <option value="entrepot">Entrepôt</option>
                   <option value="magasin">Magasin (Buffer)</option>
@@ -368,7 +371,7 @@ const RecoveryLinesEditor = ({ items, lines, setLines, disabled, inputCls }) => 
               <select className={inputCls} value={l.condition} disabled={disabled} onChange={(e) => setLine(i, { condition: e.target.value })}>
                 {Object.entries(CONDITION_LABEL).map(([v, lab]) => <option key={v} value={v}>{lab}</option>)}
               </select>
-              {l.condition !== 'fonctionnel' && (
+              {['defectueux','a_reparer','hs'].includes(l.condition) && (
                 <div className="text-[10px] font-semibold text-stone-500 mt-1">→ stocké à l'Entrepôt (Retour Site)</div>
               )}
             </div>
@@ -412,13 +415,14 @@ const EntryLinesEditor = ({ items, lines, setLines, disabled, inputCls }) => {
                 <label className={sub}>Désignation *</label>
                 <input className={inputCls} placeholder="Ex. Module Delta GM" value={l.newName} disabled={disabled}
                   onChange={(e) => setLine(i, { newName: e.target.value })} />
+                {l.newName.trim() && items.some((it) => it.name.trim().toLowerCase() === l.newName.trim().toLowerCase()) && (
+                  <div className="text-[10px] font-semibold text-amber-600 mt-0.5">Déjà au catalogue — la fiche existante sera réutilisée (pas de doublon).</div>
+                )}
               </div>
               <div>
-                <label className={sub}>Lieu</label>
-                <select className={inputCls} value={l.newLocation} disabled={disabled} onChange={(e) => setLine(i, { newLocation: e.target.value })}>
-                  <option value="entrepot">Entrepôt</option>
-                  <option value="magasin">Magasin (Buffer)</option>
-                </select>
+                <label className={sub}>Lieu d'entrée</label>
+                <div className={`${inputCls} bg-gray-100 text-gray-600 font-semibold flex items-center`}>Magasin (Buffer)</div>
+                <div className="text-[10px] text-gray-400 mt-0.5">Le neuf entre toujours au Magasin</div>
               </div>
               <div>
                 <label className={sub}>Quantité</label>
@@ -440,10 +444,8 @@ const EntryLinesEditor = ({ items, lines, setLines, disabled, inputCls }) => {
               </div>
               <div>
                 <label className={sub}>Lieu d'entrée</label>
-                <select className={inputCls} value={l.location || 'entrepot'} disabled={disabled} onChange={(e) => setLine(i, { location: e.target.value })}>
-                  <option value="entrepot">Entrepôt</option>
-                  <option value="magasin">Magasin (Buffer)</option>
-                </select>
+                <div className={`${inputCls} bg-gray-100 text-gray-600 font-semibold flex items-center`}>Magasin (Buffer)</div>
+                <div className="text-[10px] text-gray-400 mt-0.5">Le neuf entre toujours au Magasin</div>
               </div>
               <div>
                 <label className={sub}>Quantité</label>
@@ -467,6 +469,14 @@ const stockAtLocation = (it, loc) => {
   const v = it?.stockByLocation?.[loc];
   if (v !== undefined && v !== null) return Number(v) || 0;
   return String(it?.location || '') === loc ? (Number(it?.stock) || 0) : 0;
+};
+// Ventilation neuf/occasion d'un article à un lieu — ex. « 6 neufs · 2 occ. ».
+const bucketBreakdown = (it, loc) => {
+  const b = it?.bucketsByLocation?.[loc] || {};
+  const parts = [];
+  if (Number(b.neuf)) parts.push(`${Number(b.neuf)} neuf${Number(b.neuf) > 1 ? 's' : ''}`);
+  if (Number(b.occasion)) parts.push(`${Number(b.occasion)} occ.`);
+  return parts.join(' · ');
 };
 
 // Sélecteur filtrable (recherche par nom / id / sous-libellé) — utilisé pour
@@ -611,7 +621,8 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
 
   // Traitement demande
   const [procReq, setProcReq] = useState(null); // {mode:'issue'|'reject', request}
-  const [procSources, setProcSources] = useState({}); // {compLineId: {itemId, ref}} — GE source par ligne composant
+  const [procSources, setProcSources] = useState({}); // {compLineId: {itemId, ref}} — GE source par ligne composant ; {reqLineId: 'entrepot'|'magasin'} — lieu de prélèvement
+  const [procBuckets, setProcBuckets] = useState({}); // {reqLineId: 'neuf'|'fonctionnel'} — seau puisé (occasion = fonctionnel)
   const [procDate, setProcDate] = useState('');
   const [procReason, setProcReason] = useState('');
   const [procSigImg, setProcSigImg] = useState('');
@@ -619,7 +630,7 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
 
   // Récupération terrain (matériel ramené d'un site, jamais passé par le stock STHIC)
   const [recOpen, setRecOpen] = useState(false);
-  const recBlankLine = { mode: 'existing', itemId: '', qty: 1, condition: 'fonctionnel', location: 'entrepot', newName: '', newLocation: 'entrepot' };
+  const recBlankLine = { mode: 'existing', itemId: '', qty: 1, condition: 'fonctionnel', location: 'magasin', newName: '', newLocation: 'magasin' };
   const [recLines, setRecLines] = useState([recBlankLine]);
   const [recSite, setRecSite] = useState('');
   const [recInitial, setRecInitial] = useState(false);
@@ -638,7 +649,7 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
   const [transQty, setTransQty] = useState(1);
   const [transAgent, setTransAgent] = useState('');
   const [transBeneficiary, setTransBeneficiary] = useState('Client HTC');
-  const [transDestination, setTransDestination] = useState('entrepot');
+  const [transDestination, setTransDestination] = useState('magasin');
   const [transReason, setTransReason] = useState('');
   const [transDate, setTransDate] = useState('');
   const [transSigImg, setTransSigImg] = useState('');
@@ -897,6 +908,32 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
     finally { setBusy(false); }
   };
 
+  // Défaut de prélèvement intelligent : le lieu proposé par la demande s'il couvre
+  // la quantité, sinon l'autre lieu s'il la couvre, sinon le lieu proposé (la
+  // pénurie sera signalée — le magasinier tranche en dernier ressort).
+  const smartSourceLoc = (l) => {
+    const pref = ['entrepot', 'magasin'].includes(l.location) ? l.location : 'magasin';
+    const it = items.find((x) => String(x.id) === String(l.itemId));
+    if (!it) return pref;
+    const need = Number(l.qty) || 0;
+    if (stockAtLocation(it, pref) >= need) return pref;
+    const other = pref === 'entrepot' ? 'magasin' : 'entrepot';
+    if (stockAtLocation(it, other) >= need) return other;
+    return pref;
+  };
+
+  // Seau par défaut : neuf d'abord s'il couvre, sinon occasion — le magasinier
+  // peut puiser dans l'autre seau via le sélecteur de la ligne.
+  const bucketAt = (it, loc, bucket) => Number(it?.bucketsByLocation?.[loc]?.[bucket === 'neuf' ? 'neuf' : 'occasion'] || 0);
+  const smartBucket = (l, loc) => {
+    const it = items.find((x) => String(x.id) === String(l.itemId));
+    if (!it) return 'neuf';
+    const need = Number(l.qty) || 0;
+    if (bucketAt(it, loc, 'neuf') >= need) return 'neuf';
+    if (bucketAt(it, loc, 'fonctionnel') >= need) return 'fonctionnel';
+    return 'neuf';
+  };
+
   const processRequest = async (force = false) => {
     if (!procReq) return;
     setBusy(true);
@@ -910,7 +947,7 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
         const res = await apiFetchJson(`/api/htc/requests/${procReq.request.id}/process`, {
           method: 'POST',
           body: JSON.stringify({
-            action: 'issue', movementDate: procDate || undefined, signatureName: procSigName, signatureImage: procSigImg, swoNumber: procSwo, beneficiaryName: procBeneficiary, force,
+            action: 'issue', movementDate: procDate || undefined, signatureName: procSigName, signatureImage: procSigImg, swoNumber: procSwo, beneficiaryName: procBeneficiary, force, lineBuckets: procBuckets,
             ...(procReq.request.requestKind === 'component' ? {
               sources: Object.fromEntries((procReq.request.componentLines || []).map((cl) => [
                 cl.id, { itemId: procSources[cl.id]?.itemId || '', ref: procSources[cl.id]?.ref || '' }
@@ -920,7 +957,7 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
         });
         if (res?.movement) printBon(res.movement);
       }
-      setProcReq(null); setProcReason(''); setProcSigImg(''); setProcSigName(''); setProcDate(''); setProcSources({}); setProcBeneficiary('');
+      setProcReq(null); setProcReason(''); setProcSigImg(''); setProcSigName(''); setProcDate(''); setProcSources({}); setProcBuckets({}); setProcBeneficiary('');
       await Promise.all([loadRequests(), loadMovements(), loadItems(), loadStats()]);
     } catch (e) {
       if (e?.data?.shortage && !force) {
@@ -1002,8 +1039,8 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
           movementDate: recDate || undefined, reason: recReason,
           signatureName: recSigName, signatureImage: recSigImg,
           lines: lines.map((l) => (l.mode === 'new'
-            ? { newItem: { name: l.newName.trim(), location: l.condition !== 'fonctionnel' ? 'entrepot' : l.newLocation }, qty: Number(l.qty), condition: l.condition }
-            : { itemId: l.itemId, qty: Number(l.qty), condition: l.condition, location: l.condition !== 'fonctionnel' ? 'entrepot' : (l.location || 'entrepot') }))
+            ? { newItem: { name: l.newName.trim(), location: ['defectueux','a_reparer','hs'].includes(l.condition) ? 'entrepot' : l.newLocation }, qty: Number(l.qty), condition: l.condition }
+            : { itemId: l.itemId, qty: Number(l.qty), condition: l.condition, location: ['defectueux','a_reparer','hs'].includes(l.condition) ? 'entrepot' : (l.location || 'entrepot') }))
         })
       });
       setRecOpen(false);
@@ -1468,7 +1505,9 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
                           </td>
                           <td className={`px-3 py-2 text-center font-extrabold ${visibleStockQty(it) <= 0 ? 'text-rose-600' : 'text-indigo-700'}`}>
                             {visibleStockQty(it)} <span className="text-[10px] font-semibold text-gray-400">{it.unit}(s)</span>
-                            {stockLoc === 'all' && <div className="text-[9px] font-semibold text-gray-400">E : {stockAtLocation(it, 'entrepot')} · M : {stockAtLocation(it, 'magasin')}</div>}
+                            {stockLoc === 'all'
+                              ? <div className="text-[9px] font-semibold text-gray-400">E : {stockAtLocation(it, 'entrepot')} · M : {stockAtLocation(it, 'magasin')}{bucketBreakdown(it, 'magasin') || bucketBreakdown(it, 'entrepot') ? ` — ${[bucketBreakdown(it, 'magasin') && `M: ${bucketBreakdown(it, 'magasin')}`, bucketBreakdown(it, 'entrepot') && `E: ${bucketBreakdown(it, 'entrepot')}`].filter(Boolean).join(' · ')}` : ''}</div>
+                              : bucketBreakdown(it, stockLoc) ? <div className="text-[9px] font-semibold text-gray-400">{bucketBreakdown(it, stockLoc)}</div> : null}
                           </td>
                           <td className="px-3 py-2 text-[10px] font-semibold text-stone-500">
                             {Number(it.stockSite) > 0 ? `${it.stockSite} non fonctionnel(s)` : '—'}
@@ -1503,9 +1542,13 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
                       <div className={`text-2xl font-extrabold mt-2 ${visibleStockQty(it) <= 0 ? 'text-rose-600' : 'text-indigo-700'}`}>
                         {visibleStockQty(it)} <span className="text-xs font-semibold text-gray-400">{it.unit}(s)</span>
                       </div>
-                      {stockLoc === 'all' && (
-                        <div className="text-[10px] font-semibold text-gray-500">Entrepôt : {stockAtLocation(it, 'entrepot')} · Magasin : {stockAtLocation(it, 'magasin')}</div>
-                      )}
+                      {stockLoc === 'all' ? (
+                        <div className="text-[10px] font-semibold text-gray-500">
+                          Entrepôt : {stockAtLocation(it, 'entrepot')}{bucketBreakdown(it, 'entrepot') ? ` (${bucketBreakdown(it, 'entrepot')})` : ''} · Magasin : {stockAtLocation(it, 'magasin')}{bucketBreakdown(it, 'magasin') ? ` (${bucketBreakdown(it, 'magasin')})` : ''}
+                        </div>
+                      ) : bucketBreakdown(it, stockLoc) ? (
+                        <div className="text-[10px] font-semibold text-gray-500">{bucketBreakdown(it, stockLoc)}</div>
+                      ) : null}
                       {Number(it.stockSite) > 0 && (
                         <div className="text-[10px] font-semibold text-stone-500 mt-0.5">Retour site : {it.stockSite} non fonctionnel(s)</div>
                       )}
@@ -1734,7 +1777,7 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
                         <div className="flex flex-wrap gap-2 mt-2.5">
                           {isManager ? (
                             <>
-                              <button onClick={() => { setProcReq({ mode: 'issue', request: r }); setProcSources(r.requestKind === 'component' ? {} : Object.fromEntries((r.lines || []).map((l) => [l.id, ['entrepot', 'magasin'].includes(l.location) ? l.location : 'entrepot']))); setProcDate(''); setProcSigImg(''); setProcSigName(''); setProcSwo(r.swoNumber || ''); setProcBeneficiary(r.requestKind === 'dotation' ? (r.beneficiaryName || '') : (r.requesterName || '')); }}
+                              <button onClick={() => { setProcReq({ mode: 'issue', request: r }); setProcSources(r.requestKind === 'component' ? {} : Object.fromEntries((r.lines || []).map((l) => [l.id, smartSourceLoc(l)]))); setProcBuckets(r.requestKind === 'component' ? {} : Object.fromEntries((r.lines || []).map((l) => [l.id, smartBucket(l, smartSourceLoc(l))]))); setProcDate(''); setProcSigImg(''); setProcSigName(''); setProcSwo(r.swoNumber || ''); setProcBeneficiary(r.requestKind === 'dotation' ? (r.beneficiaryName || '') : (r.requesterName || '')); }}
                                 className="text-xs bg-emerald-600 text-white px-3 py-1.5 rounded-lg font-semibold hover:bg-emerald-700 inline-flex items-center gap-1">
                                 <Check size={13} /> {r.requestKind === 'dotation' ? 'Valider → fiche de dotation' : r.requestKind === 'component' ? 'Valider → bon de prélèvement' : 'Valider → bon de sortie'}
                               </button>
@@ -2026,16 +2069,31 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
                     <div className="space-y-2 mt-1">
                       {(procReq.request.lines || []).map((l) => {
                         const it = items.find((x) => String(x.id) === String(l.itemId));
+                        const chosen = procSources[l.id] || 'magasin';
+                        const bucket = procBuckets[l.id] || 'neuf';
+                        const availChosen = it ? bucketAt(it, chosen, bucket) : 0;
+                        const shortChosen = availChosen < Number(l.qty || 0);
+                        const bk = (loc, b) => (it ? bucketAt(it, loc, b) : 0);
                         return (
-                          <div key={l.id} className="grid sm:grid-cols-[1.5fr_11rem] gap-2 items-center">
+                          <div key={l.id} className="grid sm:grid-cols-[1.4fr_9rem_9rem] gap-2 items-center">
                             <div className="text-xs font-bold text-gray-700">{l.qty}× {l.itemName}
-                              <div className="text-[10px] text-gray-400 font-normal">Dispo actuelle — Entrepôt : {it ? stockAtLocation(it, 'entrepot') : '—'} · Magasin : {it ? stockAtLocation(it, 'magasin') : '—'}</div>
+                              <div className="text-[10px] text-gray-400 font-normal">
+                                Magasin : {bk('magasin', 'neuf')} neuf · {bk('magasin', 'fonctionnel')} occ. — Entrepôt : {bk('entrepot', 'neuf')} neuf · {bk('entrepot', 'fonctionnel')} occ.
+                              </div>
                             </div>
-                            <select className={inputCls} value={procSources[l.id] || 'entrepot'}
+                            <select className={inputCls} value={chosen}
                               onChange={(e) => setProcSources({ ...procSources, [l.id]: e.target.value })}>
-                              <option value="entrepot">Entrepôt</option>
                               <option value="magasin">Magasin (Buffer)</option>
+                              <option value="entrepot">Entrepôt</option>
                             </select>
+                            <div>
+                              <select className={`${inputCls} ${shortChosen ? 'border-rose-400 text-rose-700 bg-rose-50' : ''}`} value={bucket}
+                                onChange={(e) => setProcBuckets({ ...procBuckets, [l.id]: e.target.value })}>
+                                <option value="neuf">Neuf ({bk(chosen, 'neuf')})</option>
+                                <option value="fonctionnel">Occasion ({bk(chosen, 'fonctionnel')})</option>
+                              </select>
+                              {shortChosen && <div className="text-[10px] font-semibold text-rose-600 mt-0.5">Couvre {availChosen}/{l.qty} — pénurie signalée</div>}
+                            </div>
                           </div>
                         );
                       })}

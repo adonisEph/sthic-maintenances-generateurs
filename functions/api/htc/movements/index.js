@@ -168,19 +168,22 @@ export async function onRequestPost({ request, env, data }) {
       if (itemId) {
         const it = items.get(itemId);
         if (!it) return json({ error: 'Article introuvable.' }, { status: 400 });
-        const chosenLoc = String(l?.location || '').trim();
-        const lineLoc = ['entrepot', 'magasin'].includes(chosenLoc) ? chosenLoc : String(it.location || 'entrepot');
-        clean.push({ item: it, qty, lineLoc });
+        // Politique métier : tout matériel NEUF entre au Magasin (Buffer) — l'Entrepôt
+        // est réservé au retour site. Le lieu de la ligne n'est donc pas un choix.
+        clean.push({ item: it, qty, lineLoc: 'magasin' });
         continue;
       }
       // Article créé à la volée : réception d'un matériel jamais catalogué.
-      // Anti-doublon : même désignation (casse ignorée) + même lieu → réutilisation.
+      // Anti-doublon STRICT : la désignation identifie le matériel, quel que soit
+      // le lieu — le stock physique est porté par les lignes de bons, pas par la
+      // fiche catalogue. Deux fiches au même nom éclateraient le suivi (la lecture
+      // « combien en reste-t-il au total ? » devient impossible).
       const ni = l?.newItem || {};
       const name = String(ni.name || '').trim();
       const location = String(ni.location || '').trim();
       if (!name) return json({ error: 'Désignation requise pour un nouvel article.' }, { status: 400 });
       if (!['entrepot', 'magasin'].includes(location)) return json({ error: 'Lieu invalide pour un nouvel article.' }, { status: 400 });
-      let it = await env.DB.prepare('SELECT * FROM htc_items WHERE LOWER(TRIM(name)) = LOWER(?) AND location = ?').bind(name, location).first();
+      let it = await env.DB.prepare('SELECT * FROM htc_items WHERE LOWER(TRIM(name)) = LOWER(?) ORDER BY created_at LIMIT 1').bind(name).first();
       if (!it) {
         const nid = newId();
         await env.DB.prepare(
@@ -195,7 +198,9 @@ export async function onRequestPost({ request, env, data }) {
         ).run();
         it = { id: nid, name, location, unit: 'pièce' };
       }
-      clean.push({ item: it, qty, lineLoc: String(it.location || 'entrepot') });
+      // Politique métier : matériel neuf → Magasin (Buffer), même si la fiche
+      // réutilisée déclare l'autre lieu en préférence catalogue.
+      clean.push({ item: it, qty, lineLoc: 'magasin' });
     }
 
     const signatureName = String(body?.signatureName || '').trim();
@@ -228,8 +233,8 @@ export async function onRequestPost({ request, env, data }) {
 
     for (const l of clean) {
       await env.DB.prepare(
-        'INSERT INTO htc_movement_lines (id, movement_id, item_id, item_name, location, qty, qty_returned) VALUES (?, ?, ?, ?, ?, ?, 0)'
-      ).bind(newId(), movId, l.item.id, l.item.name, l.lineLoc || l.item.location, l.qty).run();
+        "INSERT INTO htc_movement_lines (id, movement_id, item_id, item_name, location, qty, qty_returned, item_condition) VALUES (?, ?, ?, ?, ?, ?, 0, 'neuf')"
+      ).bind(newId(), movId, l.item.id, l.item.name, l.lineLoc || 'magasin', l.qty).run();
     }
 
     const mov = await htcMovementById(env, movId);

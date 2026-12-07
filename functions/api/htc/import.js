@@ -4,7 +4,7 @@ import { isHtcManager, htcZoneOk, HTC_CONDITIONS } from './_utils.js';
 
 // POST /api/htc/import — Import catalogue en masse.
 // rows: [{ name, location, qty, condition, category?, unit?, notes? }]
-// Crée les articles absents du catalogue (par nom+lieu) — N'ÉMET AUCUN BON :
+// Crée les articles absents du catalogue (par désignation unique) — N'ÉMET AUCUN BON :
 // les quantités reviennent résolues (itemId) pour pré-remplir un BE / RC
 // via le canal prévu (avec expéditeur, N°SMR, fonction, signature).
 export async function onRequestPost({ request, env, data }) {
@@ -19,8 +19,10 @@ export async function onRequestPost({ request, env, data }) {
     if (!rows.length || rows.length > 300) return json({ error: 'Fournis 1 à 300 lignes.' }, { status: 400 });
 
     const now = isoNow();
-    const itemsRes = await env.DB.prepare('SELECT * FROM htc_items').all();
-    const byKey = new Map((itemsRes?.results || []).map((r) => [`${String(r.name).trim().toLowerCase()}|${r.location}`, r]));
+    const itemsRes = await env.DB.prepare('SELECT * FROM htc_items ORDER BY created_at').all();
+    // Anti-doublon STRICT par désignation : un même matériel = une seule fiche,
+    // le lieu de la ligne d'import reste la destination physique du stock.
+    const byKey = new Map((itemsRes?.results || []).map((r) => [String(r.name).trim().toLowerCase(), r]));
 
     const resolved = [];
     let created = 0;
@@ -44,7 +46,7 @@ export async function onRequestPost({ request, env, data }) {
       }
       if (qty === 0) continue; // ligne informative → ignorée
 
-      const key = `${name.toLowerCase()}|${location}`;
+      const key = name.toLowerCase();
       let item = byKey.get(key);
       if (!item) {
         const nid = newId();
