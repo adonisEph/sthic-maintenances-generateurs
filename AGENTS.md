@@ -34,3 +34,7 @@ Politique des centres de stockage :
 - Compteurs par article : neuf / occasion par lieu + seaux quarantaine (defectueux, a_reparer, hs).
 
 Migration production associée : entrées et sorties historiques → item_condition 'neuf' ; lignes entrée/sortie serviceables relocalisées entrepot→magasin ; fusion doublon « Batterie GE 12V 80AH » (63a06cd6 → 13947365).
+
+## Piège Windows : esbuild --outfile=nul crée un fichier `nul` littéral
+
+Pour les vérifications JSX, ne PAS utiliser `--outfile=nul` (crée un fichier parasite qui bloque `git add`). Utiliser `npx esbuild --loader:.jsx=jsx --bundle=false --outfile=%TEMP%\esbuild-check-out.js` puis supprimer, ou simplement `npm run build` qui couvre tout.
