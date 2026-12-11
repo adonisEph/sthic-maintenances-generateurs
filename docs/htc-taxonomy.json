@@ -11,8 +11,8 @@
           "label": "Groupe électrogène",
           "unit": "pièce",
           "fields": [
-            { "id": "marque", "label": "Marque moteur", "options": ["Yanmar", "Perkins", "Cummins", "SDMO", "Kohler", "Generator-Logic", "Elcos", "FG Wilson", "Caterpillar", "Leroy Somer"] },
-            { "id": "puissance", "label": "Puissance KVA", "options": ["10 KVA", "15 KVA", "20 KVA", "30 KVA", "40 KVA", "60 KVA", "80 KVA", "100 KVA", "150 KVA", "200 KVA"] }
+            { "id": "marque", "label": "Marque moteur", "options": ["Yanmar", "Perkins", "Cummins", "SDMO", "Kohler", "Generator-Logic", "Elcos", "FG Wilson", "Caterpillar", "Leroy Somer", "Kubota", "Deutz", "Doosan", "Volvo Penta", "FPT / Iveco", "Baudouin"] },
+            { "id": "puissance", "label": "Puissance KVA", "options": ["5 KVA", "8 KVA", "10 KVA", "12 KVA", "15 KVA", "20 KVA", "25 KVA", "30 KVA", "40 KVA", "50 KVA", "60 KVA", "75 KVA", "80 KVA", "100 KVA", "125 KVA", "150 KVA", "200 KVA", "250 KVA", "500 KVA"] }
           ]
         },
         {
@@ -30,7 +30,7 @@
           "label": "Filtre",
           "unit": "pièce",
           "fields": [
-            { "id": "type", "label": "Type", "options": ["Gasoil", "Huile", "Air", "Séparateur d'eau"] },
+            { "id": "type", "label": "Type", "options": ["Gasoil", "Huile", "Air", "Séparateur d'eau", "Préfiltre", "Kit 3 filtres"] },
             { "id": "reference", "label": "Référence", "options": [] }
           ]
         },
@@ -39,7 +39,7 @@
           "label": "Courroie",
           "unit": "pièce",
           "fields": [
-            { "id": "type", "label": "Type", "options": ["Ventilateur", "Alternateur", "Pompe à eau"] },
+            { "id": "type", "label": "Type", "options": ["Ventilateur", "Alternateur", "Pompe à eau", "Multibrin / PK"] },
             { "id": "reference", "label": "Référence", "options": [] }
           ]
         },
@@ -84,7 +84,7 @@
           "label": "Pompe",
           "unit": "pièce",
           "fields": [
-            { "id": "type", "label": "Type", "options": ["Eau", "Gasoil / lift pump", "Électrique", "Injection"] },
+            { "id": "type", "label": "Type", "options": ["Eau", "Huile", "Gasoil / lift pump", "Transfert gasoil", "Électrique"] },
             { "id": "reference", "label": "Référence", "options": [] }
           ]
         },
@@ -120,7 +120,7 @@
           "label": "Silencieux / échappement",
           "unit": "pièce",
           "fields": [
-            { "id": "type", "label": "Type", "options": ["Silencieux", "Flexible", "Collecteur", "Joint"] },
+            { "id": "type", "label": "Type", "options": ["Silencieux", "Flexible", "Collecteur", "Compensateur / bellow", "Bride / collet", "Joint"] },
             { "id": "reference", "label": "Référence", "options": [] }
           ]
         },
@@ -129,7 +129,7 @@
           "label": "Capteur",
           "unit": "pièce",
           "fields": [
-            { "id": "type", "label": "Type", "options": ["Pression huile", "Température", "Vitesse (MPU)", "Niveau", "Pression gasoil"] },
+            { "id": "type", "label": "Type", "options": ["Pression huile", "Température", "Compte-tours / MPU", "Niveau gasoil", "Niveau liquide", "Pression gasoil", "Capteur ECU"] },
             { "id": "reference", "label": "Référence", "options": [] }
           ]
         },
@@ -155,7 +155,85 @@
           "label": "Joint / pochette",
           "unit": "pièce",
           "fields": [
-            { "id": "type", "label": "Type", "options": ["Pochette complète", "Joint de culasse", "Joint spi", "Joint torique"] },
+            { "id": "type", "label": "Type", "options": ["Pochette complète", "Pochette rodage", "Joint de culasse", "Joint spi", "Joint torique"] },
+            { "id": "reference", "label": "Référence", "options": [] }
+          ]
+        },
+        {
+          "id": "moteur_interne",
+          "label": "Pièce interne moteur",
+          "unit": "pièce",
+          "fields": [
+            { "id": "type", "label": "Type", "options": ["Piston", "Chemise", "Jeu de segments", "Coussinets de bielle", "Coussinets de palier", "Vilebrequin", "Arbre à cames", "Culasse", "Soupape admission", "Soupape échappement", "Guide de soupape", "Poussoir / tige", "Volant moteur", "Carter d'huile", "Poulie vilebrequin", "Pignon distribution", "Tendeur / galet"] },
+            { "id": "marque", "label": "Marque moteur", "options": ["Yanmar", "Perkins", "Cummins", "Kubota", "Deutz", "Volvo Penta", "Doosan", "FPT / Iveco", "Baudouin"] },
+            { "id": "reference", "label": "Référence", "options": [] }
+          ]
+        },
+        {
+          "id": "pompe_injection",
+          "label": "Pompe à injection",
+          "unit": "pièce",
+          "fields": [
+            { "id": "marque", "label": "Marque", "options": ["Bosch", "Delphi", "Denso", "Zexel / Jacksel", "Yanmar", "Stanadyne"] },
+            { "id": "type", "label": "Type", "options": ["En ligne", "Rotative / VE", "Unitaire"] },
+            { "id": "reference", "label": "Référence", "options": [] }
+          ]
+        },
+        {
+          "id": "regulateur_vitesse",
+          "label": "Régulateur / actuateur vitesse",
+          "unit": "pièce",
+          "fields": [
+            { "id": "type", "label": "Type", "options": ["Actuateur", "Régulateur électronique (ESD)", "Kit gouverneur"] },
+            { "id": "marque", "label": "Marque", "options": ["GAC", "Woodward", "Heinzmann", "ESD", "Barber Colman"] },
+            { "id": "reference", "label": "Référence", "options": [] }
+          ]
+        },
+        {
+          "id": "ventilateur_refroidissement",
+          "label": "Ventilateur refroidissement",
+          "unit": "pièce",
+          "fields": [
+            { "id": "type", "label": "Type", "options": ["Ventilateur moteur", "Ventilateur radiateur", "Fan électrique"] },
+            { "id": "marque", "label": "Marque", "options": ["Delta", "ebmpapst", "SPAL", "Valeo"] },
+            { "id": "reference", "label": "Référence", "options": [] }
+          ]
+        },
+        {
+          "id": "reservoir_gasoil",
+          "label": "Réservoir gasoil",
+          "unit": "pièce",
+          "fields": [
+            { "id": "type", "label": "Type", "options": ["Journalier intégré", "Cuve principale", "Bac de rétention"] },
+            { "id": "capacite", "label": "Capacité", "options": ["50L", "100L", "200L", "400L", "500L", "1000L", "2000L"] }
+          ]
+        },
+        {
+          "id": "alternateur_ac",
+          "label": "Alternateur GE (AC)",
+          "unit": "pièce",
+          "fields": [
+            { "id": "marque", "label": "Marque", "options": ["Stamford", "Leroy Somer", "Mecc Alte", "Marathon", "Sincro", "Faraday", "Kutai"] },
+            { "id": "puissance", "label": "Puissance KVA", "options": ["10 KVA", "15 KVA", "20 KVA", "30 KVA", "40 KVA", "60 KVA", "80 KVA", "100 KVA", "150 KVA", "200 KVA"] },
+            { "id": "reference", "label": "Référence / modèle", "options": [] }
+          ]
+        },
+        {
+          "id": "composant_alternateur",
+          "label": "Composant alternateur AC",
+          "unit": "pièce",
+          "fields": [
+            { "id": "type", "label": "Type", "options": ["Stator principal", "Rotor principal", "Stator exciter", "Rotor exciter", "Kit diodes / rectifier tournant", "Varistor", "PMG", "Roulement DE", "Roulement NDE", "Ventilateur", "Boîte à bornes", "Flasque / adaptateur", "Capot / panneau"] },
+            { "id": "marque", "label": "Marque", "options": ["Stamford", "Leroy Somer", "Mecc Alte", "Marathon", "Kutai"] },
+            { "id": "reference", "label": "Référence", "options": [] }
+          ]
+        },
+        {
+          "id": "chassis_habillage",
+          "label": "Châssis / habillage GE",
+          "unit": "pièce",
+          "fields": [
+            { "id": "type", "label": "Type", "options": ["Baseframe / châssis", "Silent bloc / support antivibratoire", "Capot / canopy", "Trappe / porte", "Grille ventilation"] },
             { "id": "reference", "label": "Référence", "options": [] }
           ]
         },
@@ -295,6 +373,15 @@
           ]
         },
         {
+          "id": "chargeur_batterie",
+          "label": "Chargeur de batterie GE",
+          "unit": "pièce",
+          "fields": [
+            { "id": "marque", "label": "Marque", "options": ["Deep Sea", "Smartgen", "Eltek", "Meanwell", "CTEK"] },
+            { "id": "modele", "label": "Modèle", "options": ["DSE9150", "DSE9155", "DSE9255", "DSE9470", "DSE9473", "BAC06A", "BACM2406"] }
+          ]
+        },
+        {
           "id": "autre_electro",
           "label": "Autre",
           "unit": "pièce",
@@ -316,7 +403,7 @@
           "unit": "pièce",
           "fields": [
             { "id": "marque", "label": "Marque", "options": ["Deep Sea", "ComAp", "Smartgen", "Datakom"] },
-            { "id": "modele", "label": "Modèle", "options": ["DSE855", "DSE7320", "DSE3110", "DSE4510", "DSE6020", "HGM6120", "HGM7220"] }
+            { "id": "modele", "label": "Modèle", "options": ["DSE855", "DSE3110", "DSE4510", "DSE4520", "DSE6020", "DSE6120", "DSE7110", "DSE7320", "DSE8610", "IL-NT AMF25", "HGM1790N", "HGM6120", "HGM7220"] }
           ]
         },
         {
@@ -342,7 +429,25 @@
           "label": "Carte / relais / PCB",
           "unit": "pièce",
           "fields": [
-            { "id": "type", "label": "Type", "options": ["Relais", "Carte PCB", "Module I/O", "Sonde", "Afficheur"] },
+            { "id": "type", "label": "Type", "options": ["Relais", "Relais démarrage", "Minuteur", "Carte PCB", "Module I/O", "Sonde", "Afficheur", "Alarme / klaxon"] },
+            { "id": "reference", "label": "Référence", "options": [] }
+          ]
+        },
+        {
+          "id": "instrumentation_ge",
+          "label": "Instrumentation / tableau GE",
+          "unit": "pièce",
+          "fields": [
+            { "id": "type", "label": "Type", "options": ["Compteur horaire", "Voltmètre", "Ampèremètre", "Fréquencemètre", "Manomètre pression huile", "Thermomètre eau", "Jauge niveau gasoil", "Bouton arrêt d'urgence", "Commutateur / sélecteur", "Voyant / lampe témoin"] },
+            { "id": "reference", "label": "Référence", "options": [] }
+          ]
+        },
+        {
+          "id": "ecu_moteur",
+          "label": "ECU / module moteur",
+          "unit": "pièce",
+          "fields": [
+            { "id": "marque", "label": "Marque moteur", "options": ["Yanmar", "Perkins", "Cummins", "Kubota", "Deutz", "Volvo Penta"] },
             { "id": "reference", "label": "Référence", "options": [] }
           ]
         },
@@ -367,7 +472,7 @@
           "label": "Câble",
           "unit": "mètre",
           "fields": [
-            { "id": "type", "label": "Type", "options": ["RJ45", "Puissance souple", "Puissance rigide", "Coaxial", "Paire télécom", "Fibre optique"] },
+            { "id": "type", "label": "Type", "options": ["RJ45", "Puissance souple", "Puissance rigide", "Batterie / démarrage", "Commande GE (multibrin)", "Coaxial", "Paire télécom", "Fibre optique"] },
             { "id": "section", "label": "Section / spécification", "options": ["Cat5e", "Cat6", "1.5mm²", "2.5mm²", "6mm²", "10mm²", "16mm²", "25mm²", "35mm²", "50mm²", "70mm²", "95mm²"] }
           ]
         },
