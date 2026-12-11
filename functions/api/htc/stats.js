@@ -18,7 +18,8 @@ export async function onRequestGet({ env, data }) {
     // Matériel actuellement dehors : sorties/dotations non annulées moins les
     // retours NON annulés rattachés. On ne dépend pas du compteur qty_returned —
     // ainsi une annulation de retour ne laisse pas de matériel fantôme « rentré ».
-    const out = await env.DB.prepare(
+    const [out, compOut] = await Promise.all([
+    env.DB.prepare(
       `SELECT COALESCE(SUM(x.remaining), 0) AS units, COUNT(*) AS vouchers
        FROM (
          SELECT m.id AS id, SUM(l.qty) - COALESCE(r.returned_qty, 0) AS remaining
@@ -35,7 +36,28 @@ export async function onRequestGet({ env, data }) {
          GROUP BY m.id
        ) x
        WHERE x.remaining > 0`
-    ).first();
+    ).first(),
+    // + composants prélevés « montés sur GE » encore dehors (les lignes « stock »
+    // n'ont jamais quitté l'Entrepôt ; les retours créditent le stock).
+    env.DB.prepare(
+      `SELECT COALESCE(SUM(x.remaining), 0) AS units, COUNT(*) AS vouchers
+       FROM (
+         SELECT m.id AS id, SUM(cl.qty) - COALESCE(r.returned_qty, 0) AS remaining
+         FROM htc_movements m
+         JOIN htc_component_lines cl ON cl.movement_id = m.id AND cl.dest != 'stock'
+         LEFT JOIN (
+           SELECT rm.return_of_movement_id AS exit_id, SUM(rl.qty) AS returned_qty
+           FROM htc_movements rm
+           JOIN htc_component_lines rl ON rl.movement_id = rm.id
+           WHERE rm.type = 'component_return' AND rm.status != 'cancelled'
+           GROUP BY rm.return_of_movement_id
+         ) r ON r.exit_id = m.id
+         WHERE m.type = 'component' AND m.status != 'cancelled'
+         GROUP BY m.id
+       ) x
+       WHERE x.remaining > 0`
+    ).first()
+    ]);
 
     // Totaux physiques par lieu, calculés directement sur le registre des lignes
     // (entrées/retours/réintégrations/récupérations fonctionnelles − sorties/dotations).
@@ -100,8 +122,8 @@ export async function onRequestGet({ env, data }) {
       ok: true,
       stats: {
         pendingRequests: Number(pend?.n || 0),
-        materialOutUnits: Number(out?.units || 0),
-        openExitVouchers: Number(out?.vouchers || 0),
+        materialOutUnits: Number(out?.units || 0) + Number(compOut?.units || 0),
+        openExitVouchers: Number(out?.vouchers || 0) + Number(compOut?.vouchers || 0),
         siteReturnUnits: Number(site?.units || 0),
         stockLocations,
         ruptureCount: ruptureItems.length,

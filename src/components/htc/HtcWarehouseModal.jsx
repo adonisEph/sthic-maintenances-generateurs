@@ -1469,7 +1469,7 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
                   className={`border rounded-xl p-3 text-left transition-colors ${ruptureCount ? 'border-rose-300 bg-rose-50 hover:bg-rose-100' : 'border-emerald-200 bg-emerald-50/50 hover:bg-emerald-100'}`}>
                   <div className={`text-[10px] font-bold uppercase tracking-wide ${ruptureCount ? 'text-rose-700' : 'text-emerald-700'}`}>Ruptures</div>
                   <div className={`text-2xl font-extrabold mt-1 ${ruptureCount ? 'text-rose-700' : 'text-emerald-700'}`}>{ruptureCount}</div>
-                  <div className={`text-[10px] ${ruptureCount ? 'text-rose-500' : 'text-emerald-600'}`}>article(s) à 0 — tous lieux →</div>
+                  <div className={`text-[10px] ${ruptureCount ? 'text-rose-500' : 'text-emerald-600'}`}>article(s) en rupture — tous lieux →</div>
                 </button>
               </div>
               )}
@@ -1480,6 +1480,9 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
                   <span><b className="text-orange-700">{stats.monthMovements?.exit ?? 0}</b> sortie(s)</span>
                   <span><b className="text-indigo-700">{stats.monthMovements?.return ?? 0}</b> retour(s)</span>
                   <span><b className="text-sky-700">{stats.monthMovements?.recovery ?? 0}</b> récupération(s)</span>
+                  <span><b className="text-violet-700">{stats.monthMovements?.component ?? 0}</b> prélèvement(s)</span>
+                  <span><b className="text-teal-700">{stats.monthMovements?.reinstatement ?? 0}</b> réintégration(s)</span>
+                  <span className="text-stone-500">Retour site : <b>{stats?.siteReturnUnits ?? 0}</b> u. non fonctionnelle(s)</span>
                   <span className="ml-auto">{dash.articles} article(s) au catalogue</span>
                 </div>
               )}

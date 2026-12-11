@@ -33,8 +33,11 @@ export async function onRequestGet({ env, data, request }) {
       binds.push(String(data.user.id), String(data.user.id), myName, myName, myName);
     }
     if (type === 'dehors') {
-      // « Matériel dehors » : sorties + dotations ouvertes (non retournées).
-      clauses.push("m.type IN ('exit', 'dotation') AND m.status IN ('issued', 'partial_return')");
+      // « Matériel dehors » : sorties + dotations ouvertes + bons PC ayant des
+      // composants « montés » dehors (un PC 100% stock n'a rien quitté l'Entrepôt).
+      clauses.push(`((m.type IN ('exit', 'dotation') AND m.status IN ('issued', 'partial_return'))
+        OR (m.type = 'component' AND m.status IN ('issued', 'partial_return')
+            AND EXISTS (SELECT 1 FROM htc_component_lines cl WHERE cl.movement_id = m.id AND cl.dest != 'stock')))`);
     } else if (['exit', 'entry', 'return', 'recovery', 'reinstatement', 'client_return', 'dotation', 'component', 'component_return'].includes(type)) { clauses.push('m.type = ?'); binds.push(type); }
     if (['entrepot', 'magasin'].includes(location)) { clauses.push('m.location = ?'); binds.push(location); }
     if (from) { clauses.push('m.movement_date >= ?'); binds.push(from); }

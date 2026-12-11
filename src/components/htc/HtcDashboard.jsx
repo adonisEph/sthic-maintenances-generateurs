@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Warehouse, Store, ClipboardList, FileText, Boxes, RefreshCw, AlertTriangle, ArrowRight, PackageCheck, PackageMinus, PackagePlus, RotateCcw } from 'lucide-react';
+import { Warehouse, Store, ClipboardList, FileText, Boxes, RefreshCw, AlertTriangle, ArrowRight, PackageCheck, PackageMinus, PackagePlus, RotateCcw, Wrench, Undo2 } from 'lucide-react';
 import { toastAlert as alert } from '../../utils/feedback';
 
 const LOCATION_LABEL = { entrepot: 'Entrepôt', magasin: 'Magasin (Buffer)' };
@@ -101,9 +101,9 @@ const HtcDashboard = ({ apiFetchJson, onOpenModule }) => {
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-5">
         {kpi('Demandes en attente', stats?.pendingRequests ?? '—', 'à traiter', 'border-amber-300 bg-amber-50 text-amber-900', ClipboardList, () => onOpenModule('demandes'))}
         {kpi('Matériel dehors', stats?.materialOutUnits ?? '—', `${stats?.openExitVouchers ?? 0} bon(s) ouvert(s)`, 'border-orange-200 bg-orange-50 text-orange-900', PackageMinus, () => onOpenModule('bons', { movementType: 'dehors' }))}
-        {kpi('Stock Entrepôt', stockByLoc.entrepot, `${countAt('entrepot')} article(s)`, 'border-indigo-200 bg-indigo-50/60 text-indigo-900', Warehouse, () => onOpenModule('stock', { stockLoc: 'entrepot', stockFilter: 'all' }))}
-        {kpi('Stock Magasin', stockByLoc.magasin, `${countAt('magasin')} article(s)`, 'border-sky-200 bg-sky-50/70 text-sky-900', Store, () => onOpenModule('stock', { stockLoc: 'magasin', stockFilter: 'all' }))}
-        {kpi('Ruptures', ruptureCount, 'article(s) à 0 — tous lieux', ruptureCount ? 'border-rose-300 bg-rose-50 text-rose-800' : 'border-emerald-200 bg-emerald-50/60 text-emerald-800', AlertTriangle, () => onOpenModule('stock', { stockLoc: 'all', stockFilter: 'ruptures' }))}
+        {kpi('Stock Entrepôt', stockByLoc.entrepot, `${countAt('entrepot')} article(s)${Number(stats?.siteReturnUnits) > 0 ? ` · ${stats.siteReturnUnits} en Retour Site` : ''}`, 'border-indigo-200 bg-indigo-50/60 text-indigo-900', Warehouse, () => onOpenModule('stock', { stockLoc: 'entrepot', stockFilter: 'all' }))}
+        {kpi('Stock Magasin', stockByLoc.magasin, `buffer · ${countAt('magasin')} article(s)`, 'border-sky-200 bg-sky-50/70 text-sky-900', Store, () => onOpenModule('stock', { stockLoc: 'magasin', stockFilter: 'all' }))}
+        {kpi('Ruptures', ruptureCount, 'article(s) en rupture — tous lieux', ruptureCount ? 'border-rose-300 bg-rose-50 text-rose-800' : 'border-emerald-200 bg-emerald-50/60 text-emerald-800', AlertTriangle, () => onOpenModule('stock', { stockLoc: 'all', stockFilter: 'ruptures' }))}
       </div>
 
       {stats && (
@@ -113,6 +113,8 @@ const HtcDashboard = ({ apiFetchJson, onOpenModule }) => {
           <span className="inline-flex items-center gap-1"><PackageMinus size={13} className="text-orange-600" /><b className="text-orange-700">{stats.monthMovements?.exit ?? 0}</b> sortie(s)</span>
           <span className="inline-flex items-center gap-1"><PackageCheck size={13} className="text-indigo-600" /><b className="text-indigo-700">{stats.monthMovements?.return ?? 0}</b> retour(s)</span>
           <span className="inline-flex items-center gap-1"><RotateCcw size={13} className="text-sky-600" /><b className="text-sky-700">{stats.monthMovements?.recovery ?? 0}</b> récupération(s)</span>
+          <span className="inline-flex items-center gap-1"><Wrench size={13} className="text-violet-600" /><b className="text-violet-700">{stats.monthMovements?.component ?? 0}</b> prélèvement(s)</span>
+          <span className="inline-flex items-center gap-1"><Undo2 size={13} className="text-teal-600" /><b className="text-teal-700">{stats.monthMovements?.reinstatement ?? 0}</b> réintégration(s)</span>
           <span className="text-stone-500">Retour site : <b>{stats?.siteReturnUnits ?? 0}</b> u. non fonctionnelle(s)</span>
         </div>
       )}

@@ -170,7 +170,10 @@ export async function recomputeHtcMovementReturns(env, exitId) {
   if (exit.type === 'component') {
     const lines = (await env.DB.prepare('SELECT * FROM htc_component_lines WHERE movement_id = ? ORDER BY rowid').bind(exitId).all())?.results || [];
     const keyOf = (l) => [l.component || '', l.source_item_id || '', l.source_ref || ''].join('\u001f');
-    await finish(lines, keyOf, 'component');
+    // Les lignes « stock » sont entrées en stock au prélèvement : jamais
+    // retournables, elles ne doivent pas bloquer le statut « retourné ».
+    const returnable = lines.filter((l) => String(l.dest || '') !== 'stock');
+    await finish(returnable, keyOf, 'component');
     return;
   }
 
