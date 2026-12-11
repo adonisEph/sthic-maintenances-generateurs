@@ -784,7 +784,7 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
     finally { setBusy(false); }
   }, [loadItems, loadRequests, loadMovements, loadStats, loadAgents]);
 
-  useEffect(() => { if (open) { setTab(isManager ? initialTab : (['stock', 'demandes', 'export'].includes(initialTab) ? initialTab : 'demandes')); setStockLoc(initialStockLoc); setStockFilter(initialStockFilter); setMvType(initialMovementType); refresh(); } }, [open]); // eslint-disable-line
+  useEffect(() => { if (open) { setTab(isManager ? initialTab : (['stock', 'demandes', 'export'].includes(initialTab) ? initialTab : 'demandes')); setStockLoc(['all', 'entrepot', 'magasin'].includes(initialStockLoc) ? initialStockLoc : 'all'); setStockFilter(initialStockFilter); setMvType(initialMovementType); refresh(); } }, [open]); // eslint-disable-line
   useEffect(() => { if (open && isManager) loadMovements().catch(() => {}); }, [mvType, mvLoc, mvFrom, mvTo]); // eslint-disable-line
 
   const itemsByLoc = useMemo(() => {
@@ -809,8 +809,7 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
     return {
       all: itemsByLoc.all.filter((i) => match(i) && rupt(i)),
       entrepot: itemsByLoc.entrepot.filter((i) => match(i) && rupt(i)),
-      magasin: itemsByLoc.magasin.filter((i) => match(i) && rupt(i)),
-      retour: items.filter((i) => i.active && Number(i.stockSite) > 0).filter(match)
+      magasin: itemsByLoc.magasin.filter((i) => match(i) && rupt(i))
     };
   }, [itemsByLoc, items, stockQ, stockFilter]);
 
@@ -1330,14 +1329,11 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
                     <span className="text-xs opacity-75">({itemsByLoc[loc].length})</span>
                   </button>
                 ))}
-                <button onClick={() => setStockLoc('retour')} title="Zone de quarantaine à l'intérieur de l'Entrepôt"
-                  className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold border ${
-                    stockLoc === 'retour' ? 'bg-stone-600 text-white border-stone-600' : 'bg-stone-50 text-stone-600 border-stone-300 hover:bg-stone-100'
-                  }`}>
-                  <RotateCcw size={15} />
-                  ↳ Retour Site
-                  <span className="text-xs opacity-75">({items.filter((i) => i.active && Number(i.stockSite) > 0).length})</span>
-                </button>
+                {dash.stockRetourSite > 0 && (
+                  <span className="self-center text-[11px] font-semibold text-stone-500" title="Zone de quarantaine à l'intérieur de l'Entrepôt — visible dans l'onglet Entrepôt">
+                    dont {dash.stockRetourSite} en zone Retour Site (Entrepôt)
+                  </span>
+                )}
                 <div className="relative self-center">
                   <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
                   <input
@@ -1384,96 +1380,7 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
                 )}
               </div>
 
-              {stockLoc === 'retour' ? (
-                <div>
-                  <div className="text-xs text-gray-500 mb-3">
-                    Matériel non fonctionnel ramené des sites — <b>stocké à l'Entrepôt</b>, hors stock disponible.
-                    Réparé → <b>Réintégrer</b> ; non réparable → <b>Remise client HTC</b>.
-                  </div>
-                  {stockList.retour.length === 0 ? (
-                    <div className="text-center text-gray-400 py-12 text-sm">Aucun retour site enregistré.</div>
-                  ) : stockView === 'list' ? (
-                    <div className="border border-gray-200 rounded-xl overflow-x-auto">
-                      <table className="w-full text-xs min-w-[560px]">
-                        <thead className="bg-gray-50 text-left text-gray-500">
-                          <tr>
-                            <th className="px-3 py-2">Article</th>
-                            <th className="px-3 py-2 text-center">Quarantaine</th>
-                            <th className="px-3 py-2">Par condition</th>
-                            {isManager && <th className="px-3 py-2 text-right">Actions</th>}
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {stockList.retour.map((it) => {
-                            const sc = it.siteCond || {};
-                            return (
-                              <tr key={it.id} className="border-t border-gray-100">
-                                <td className="px-3 py-2 font-semibold text-gray-800">{it.name}
-                                  <div className="text-[10px] text-gray-400 font-normal">Entrepôt — quarantaine{it.notes ? ` · ${it.notes}` : ''}</div>
-                                </td>
-                                <td className="px-3 py-2 text-center font-extrabold text-stone-600">{it.stockSite} <span className="text-[10px] font-semibold text-gray-400">{it.unit}(s)</span></td>
-                                <td className="px-3 py-2">
-                                  <span className="flex flex-wrap gap-1">
-                                    {Number(sc.defectueux) > 0 && <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">Déf. {sc.defectueux}</span>}
-                                    {Number(sc.a_reparer) > 0 && <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-sky-100 text-sky-800">Répar. {sc.a_reparer}</span>}
-                                    {Number(sc.hs) > 0 && <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-100 text-rose-800">HS {sc.hs}</span>}
-                                  </span>
-                                </td>
-                                {isManager && (
-                                  <td className="px-3 py-2">
-                                    <div className="flex gap-1.5 justify-end">
-                                      <button onClick={() => openTransition('reinstatement', it)}
-                                        className="text-[11px] font-bold px-2 py-1 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 inline-flex items-center gap-1">
-                                        <Check size={11} /> Réintégrer
-                                      </button>
-                                      <button onClick={() => openTransition('client_return', it)}
-                                        className="text-[11px] font-bold px-2 py-1 rounded-lg bg-purple-600 text-white hover:bg-purple-700 inline-flex items-center gap-1">
-                                        <RotateCcw size={11} /> Remise client
-                                      </button>
-                                    </div>
-                                  </td>
-                                )}
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
-                  ) : (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-3">
-                      {stockList.retour.map((it) => {
-                        const sc = it.siteCond || {};
-                        return (
-                          <div key={it.id} className="border border-stone-300 bg-stone-50 rounded-xl p-3.5">
-                            <div className="font-semibold text-sm text-gray-800 leading-snug">{it.name}</div>
-                            <div className="text-[11px] text-gray-500 mt-0.5">Entrepôt — quarantaine{it.notes ? ` · ${it.notes}` : ''}</div>
-                            <div className="text-2xl font-extrabold mt-2 text-stone-600">
-                              {it.stockSite} <span className="text-xs font-semibold text-gray-400">{it.unit}(s)</span>
-                            </div>
-                            <div className="flex flex-wrap gap-1.5 mt-1.5">
-                              {Number(sc.defectueux) > 0 && <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">Défectueux : {sc.defectueux}</span>}
-                              {Number(sc.a_reparer) > 0 && <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-sky-100 text-sky-800">À réparer : {sc.a_reparer}</span>}
-                              {Number(sc.hs) > 0 && <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-100 text-rose-800">HS : {sc.hs}</span>}
-                            </div>
-                            {isManager && (
-                              <div className="flex flex-wrap gap-2 mt-2.5">
-                                <button onClick={() => openTransition('reinstatement', it)}
-                                  className="text-[11px] font-bold px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 inline-flex items-center gap-1">
-                                  <Check size={12} /> Réintégrer
-                                </button>
-                                <button onClick={() => openTransition('client_return', it)}
-                                  className="text-[11px] font-bold px-2.5 py-1.5 rounded-lg bg-purple-600 text-white hover:bg-purple-700 inline-flex items-center gap-1">
-                                  <RotateCcw size={12} /> Remise client
-                                </button>
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              ) : stockList[stockLoc].length === 0 ? (
+              {stockList[stockLoc].length === 0 ? (
                 <div className="text-center text-gray-400 py-12 text-sm">
                   {stockQ || stockFilter !== 'all' ? 'Aucun article ne correspond à la recherche.' : (isManager ? "Aucun article dans ce lieu — ajoutez-en via l'onglet Articles." : 'Aucun article disponible dans ce lieu.')}
                 </div>
@@ -1484,7 +1391,7 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
                       <tr>
                         <th className="px-3 py-2">Article</th>
                         <th className="px-3 py-2 text-center">Stock</th>
-                        <th className="px-3 py-2">Retour site</th>
+                        <th className="px-3 py-2">Quarantaine</th>
                         <th className="px-3 py-2 text-right">Action</th>
                       </tr>
                     </thead>
