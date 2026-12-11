@@ -29,6 +29,7 @@ Deux univers de stock à sens unique (techniquement 2 lieux physiques : `magasin
 - **Magasin (Buffer) = univers du NEUF.** Tout matériel neuf y entre (BE) ; les sorties vers sites puisent dedans. Flux à sens unique : le matériel sorti ne revient **jamais** au Magasin.
 - **Entrepôt = univers SECONDE MAIN.** Reçoit tout retour de site (RC) — que le matériel ait transité par le Magasin avant ou qu'il revienne directement de site (ex. batteries GE 12V 80AH). Le réparé **reste à l'Entrepôt** (jamais réintégré au Magasin) jusqu'à sa remise en service via une sortie depuis l'Entrepôt. Le déclassé/défectueux part en `client_return`. Prélèvements de pièces sur les GEs stockés à l'Entrepôt (workflow inchangé).
 - **Conséquence clé** : le lieu suffit à distinguer neuf/occasion — Magasin = neuf par construction, Entrepôt = seconde main. Pas de seau condition neuf/occasion dans les compteurs.
+- **UI** : l'onglet « Entrepôt » affiche **tout** le contenu physique (stock dispo + quarantaine badgée « Retour Site » avec actions Réintégrer/Remise) ; l'onglet « ↳ Retour Site » est la file de travail de la zone, pas un 3e lieu.
 
 Règles implémentées :
 
