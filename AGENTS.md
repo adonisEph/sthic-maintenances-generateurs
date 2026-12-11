@@ -21,3 +21,23 @@ Base : `sthic-maintenances-generateurs-db` (via `npx wrangler d1 execute sthic-m
 ## Agent Excel (Historique GE)
 
 Auth par clé `X-Api-Key` = variable d'env `GE_AGENT_API_KEY` (Pages → Settings → Environment variables → Secret). Endpoints : `POST /api/ge-history/events`, `PATCH/DELETE /api/ge-history/events/{id}`.
+
+## Modèle métier — Magasin & Stocks HTC
+
+Deux univers de stock à sens unique (techniquement 2 lieux physiques : `magasin` et `entrepot` ; « Retour Site » est une zone **dans** l'Entrepôt, pas un 3e lieu) :
+
+- **Magasin (Buffer) = univers du NEUF.** Tout matériel neuf y entre (BE) ; les sorties vers sites puisent dedans. Flux à sens unique : le matériel sorti ne revient **jamais** au Magasin.
+- **Entrepôt = univers SECONDE MAIN.** Reçoit tout retour de site (RC) — que le matériel ait transité par le Magasin avant ou qu'il revienne directement de site (ex. batteries GE 12V 80AH). Le réparé **reste à l'Entrepôt** (jamais réintégré au Magasin) jusqu'à sa remise en service via une sortie depuis l'Entrepôt. Le déclassé/défectueux part en `client_return`. Prélèvements de pièces sur les GEs stockés à l'Entrepôt (workflow inchangé).
+- **Conséquence clé** : le lieu suffit à distinguer neuf/occasion — Magasin = neuf par construction, Entrepôt = seconde main. Pas de seau condition neuf/occasion dans les compteurs.
+
+Règles implémentées :
+
+- Anti-doublon strict **par désignation seule** sur les 4 flux de création d'articles (entrée BE, récupération RC, création manuelle, import en masse) — une désignation = une seule fiche catalogue, le lieu physique vit sur les lignes de bons.
+- Récupérations (RC) → `entrepot` pour toutes les conditions, sauf mode « Inventaire initial » (choix du lieu autorisé en `fonctionnel`).
+- Réintégration (RI) → destination verrouillée `entrepot` (backend + UI figée).
+- Entrées (BE) → défaut `magasin` ; `entrepot` possible en exception (matériel volumineux : groupes, radiateurs).
+- Validation de sortie → source par ligne, défaut Magasin si son stock couvre la quantité, sinon Entrepôt ; avertissement rouge si le lieu choisi ne couvre pas.
+- Retours de bons de sortie (BR) → destination par ligne : « → Magasin (jamais utilisé) » ou « → Entrepôt (utilisé) ».
+- Exception confirmée : du matériel NEUF peut entrer directement à l'Entrepôt (volumineux) — l'UI propose Magasin d'abord mais ne bloque pas Entrepôt.
+
+Piège Windows : `npx esbuild ... > nul` crée un fichier `nul` réel qui bloque `git add -A` — le supprimer avant tout stage.

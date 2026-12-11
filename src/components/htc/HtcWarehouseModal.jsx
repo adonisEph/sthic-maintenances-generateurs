@@ -301,7 +301,7 @@ const LinesEditor = ({ items, lines, setLines, disabled }) => {
 };
 
 // ---------- Lignes bon de récupération (article existant OU à la volée + condition) ----------
-const RecoveryLinesEditor = ({ items, lines, setLines, disabled, inputCls }) => {
+const RecoveryLinesEditor = ({ items, lines, setLines, disabled, inputCls, initial = false }) => {
   const blank = { mode: 'existing', itemId: '', qty: 1, condition: 'fonctionnel', location: 'entrepot', newName: '', newLocation: 'entrepot' };
   const addLine = () => setLines([...lines, { ...blank }]);
   const setLine = (i, patch) => setLines(lines.map((l, idx) => (idx === i ? { ...l, ...patch } : l)));
@@ -331,8 +331,8 @@ const RecoveryLinesEditor = ({ items, lines, setLines, disabled, inputCls }) => 
               </div>
               <div>
                 <label className={sub}>Lieu</label>
-                <select className={inputCls} value={l.condition !== 'fonctionnel' ? 'entrepot' : l.newLocation}
-                  disabled={disabled || l.condition !== 'fonctionnel'}
+                <select className={inputCls} value={!initial || l.condition !== 'fonctionnel' ? 'entrepot' : l.newLocation}
+                  disabled={disabled || !initial || l.condition !== 'fonctionnel'}
                   onChange={(e) => setLine(i, { newLocation: e.target.value })}>
                   <option value="entrepot">Entrepôt</option>
                   <option value="magasin">Magasin (Buffer)</option>
@@ -349,12 +349,13 @@ const RecoveryLinesEditor = ({ items, lines, setLines, disabled, inputCls }) => 
               </div>
               <div>
                 <label className={sub}>Lieu d'entrée</label>
-                <select className={inputCls} value={l.condition !== 'fonctionnel' ? 'entrepot' : (l.location || 'entrepot')}
-                  disabled={disabled || l.condition !== 'fonctionnel'}
+                <select className={inputCls} value={!initial || l.condition !== 'fonctionnel' ? 'entrepot' : (l.location || 'entrepot')}
+                  disabled={disabled || !initial || l.condition !== 'fonctionnel'}
                   onChange={(e) => setLine(i, { location: e.target.value })}>
                   <option value="entrepot">Entrepôt</option>
                   <option value="magasin">Magasin (Buffer)</option>
                 </select>
+                {!initial && <div className="text-[10px] text-gray-400 mt-0.5">Tout retour de site va à l'Entrepôt</div>}
               </div>
             </div>
           )}
@@ -371,6 +372,9 @@ const RecoveryLinesEditor = ({ items, lines, setLines, disabled, inputCls }) => 
               {l.condition !== 'fonctionnel' && (
                 <div className="text-[10px] font-semibold text-stone-500 mt-1">→ stocké à l'Entrepôt (Retour Site)</div>
               )}
+              {l.condition === 'fonctionnel' && !initial && (
+                <div className="text-[10px] font-semibold text-stone-500 mt-1">→ Entrepôt — seconde main distribuable</div>
+              )}
             </div>
           </div>
         </div>
@@ -385,7 +389,7 @@ const RecoveryLinesEditor = ({ items, lines, setLines, disabled, inputCls }) => 
 
 // ---------- Lignes bon d'entrée (article existant OU créé à la volée dans le bon) ----------
 const EntryLinesEditor = ({ items, lines, setLines, disabled, inputCls }) => {
-  const blank = { mode: 'existing', itemId: '', qty: 1, location: 'entrepot', newName: '', newLocation: 'entrepot' };
+  const blank = { mode: 'existing', itemId: '', qty: 1, location: 'magasin', newName: '', newLocation: 'magasin' };
   const addLine = () => setLines([...lines, { ...blank }]);
   const setLine = (i, patch) => setLines(lines.map((l, idx) => (idx === i ? { ...l, ...patch } : l)));
   const rmLine = (i) => setLines(lines.filter((_, idx) => idx !== i));
@@ -414,11 +418,12 @@ const EntryLinesEditor = ({ items, lines, setLines, disabled, inputCls }) => {
                   onChange={(e) => setLine(i, { newName: e.target.value })} />
               </div>
               <div>
-                <label className={sub}>Lieu</label>
+                <label className={sub}>Lieu d'entrée</label>
                 <select className={inputCls} value={l.newLocation} disabled={disabled} onChange={(e) => setLine(i, { newLocation: e.target.value })}>
-                  <option value="entrepot">Entrepôt</option>
                   <option value="magasin">Magasin (Buffer)</option>
+                  <option value="entrepot">Entrepôt</option>
                 </select>
+                <div className="text-[10px] text-gray-400 mt-0.5">Entrepôt = exception matériel volumineux</div>
               </div>
               <div>
                 <label className={sub}>Quantité</label>
@@ -431,7 +436,7 @@ const EntryLinesEditor = ({ items, lines, setLines, disabled, inputCls }) => {
               <div>
                 <label className={sub}>Article</label>
                 <ComboSelect className={inputCls} value={l.itemId} disabled={disabled}
-                  onChange={(v) => { const it = items.find((x) => String(x.id) === String(v)); setLine(i, { itemId: v, location: it?.location || l.location || 'entrepot' }); }} placeholder="— Choisir un article —"
+                  onChange={(v) => setLine(i, { itemId: v, location: l.location || 'magasin' })} placeholder="— Choisir un article —"
                   options={items.map((it) => ({
                     id: String(it.id),
                     label: it.name,
@@ -440,10 +445,11 @@ const EntryLinesEditor = ({ items, lines, setLines, disabled, inputCls }) => {
               </div>
               <div>
                 <label className={sub}>Lieu d'entrée</label>
-                <select className={inputCls} value={l.location || 'entrepot'} disabled={disabled} onChange={(e) => setLine(i, { location: e.target.value })}>
-                  <option value="entrepot">Entrepôt</option>
+                <select className={inputCls} value={l.location || 'magasin'} disabled={disabled} onChange={(e) => setLine(i, { location: e.target.value })}>
                   <option value="magasin">Magasin (Buffer)</option>
+                  <option value="entrepot">Entrepôt</option>
                 </select>
+                <div className="text-[10px] text-gray-400 mt-0.5">Entrepôt = exception matériel volumineux</div>
               </div>
               <div>
                 <label className={sub}>Quantité</label>
@@ -603,7 +609,7 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
 
   // Entrée directe
   const [entryOpen, setEntryOpen] = useState(false);
-  const entryBlankLine = { mode: 'existing', itemId: '', qty: 1, location: 'entrepot', newName: '', newLocation: 'entrepot' };
+  const entryBlankLine = { mode: 'existing', itemId: '', qty: 1, location: 'magasin', newName: '', newLocation: 'magasin' };
   const [entryLines, setEntryLines] = useState([entryBlankLine]);
   const [entryDate, setEntryDate] = useState('');
   const [entryReason, setEntryReason] = useState('');
@@ -897,6 +903,18 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
     finally { setBusy(false); }
   };
 
+  // Défaut de prélèvement : Magasin d'abord (univers du neuf) s'il couvre la
+  // quantité, sinon Entrepôt (seconde main) s'il couvre, sinon Magasin — la
+  // pénurie sera signalée et le magasinier tranche en dernier ressort.
+  const smartSourceLoc = (l) => {
+    const it = items.find((x) => String(x.id) === String(l.itemId));
+    if (!it) return 'magasin';
+    const need = Number(l.qty) || 0;
+    if (stockAtLocation(it, 'magasin') >= need) return 'magasin';
+    if (stockAtLocation(it, 'entrepot') >= need) return 'entrepot';
+    return 'magasin';
+  };
+
   const processRequest = async (force = false) => {
     if (!procReq) return;
     setBusy(true);
@@ -1002,8 +1020,8 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
           movementDate: recDate || undefined, reason: recReason,
           signatureName: recSigName, signatureImage: recSigImg,
           lines: lines.map((l) => (l.mode === 'new'
-            ? { newItem: { name: l.newName.trim(), location: l.condition !== 'fonctionnel' ? 'entrepot' : l.newLocation }, qty: Number(l.qty), condition: l.condition }
-            : { itemId: l.itemId, qty: Number(l.qty), condition: l.condition, location: l.condition !== 'fonctionnel' ? 'entrepot' : (l.location || 'entrepot') }))
+            ? { newItem: { name: l.newName.trim(), location: (!recInitial || l.condition !== 'fonctionnel') ? 'entrepot' : l.newLocation }, qty: Number(l.qty), condition: l.condition }
+            : { itemId: l.itemId, qty: Number(l.qty), condition: l.condition, location: (!recInitial || l.condition !== 'fonctionnel') ? 'entrepot' : (l.location || 'entrepot') }))
         })
       });
       setRecOpen(false);
@@ -1734,7 +1752,7 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
                         <div className="flex flex-wrap gap-2 mt-2.5">
                           {isManager ? (
                             <>
-                              <button onClick={() => { setProcReq({ mode: 'issue', request: r }); setProcSources(r.requestKind === 'component' ? {} : Object.fromEntries((r.lines || []).map((l) => [l.id, ['entrepot', 'magasin'].includes(l.location) ? l.location : 'entrepot']))); setProcDate(''); setProcSigImg(''); setProcSigName(''); setProcSwo(r.swoNumber || ''); setProcBeneficiary(r.requestKind === 'dotation' ? (r.beneficiaryName || '') : (r.requesterName || '')); }}
+                              <button onClick={() => { setProcReq({ mode: 'issue', request: r }); setProcSources(r.requestKind === 'component' ? {} : Object.fromEntries((r.lines || []).map((l) => [l.id, smartSourceLoc(l)]))); setProcDate(''); setProcSigImg(''); setProcSigName(''); setProcSwo(r.swoNumber || ''); setProcBeneficiary(r.requestKind === 'dotation' ? (r.beneficiaryName || '') : (r.requesterName || '')); }}
                                 className="text-xs bg-emerald-600 text-white px-3 py-1.5 rounded-lg font-semibold hover:bg-emerald-700 inline-flex items-center gap-1">
                                 <Check size={13} /> {r.requestKind === 'dotation' ? 'Valider → fiche de dotation' : r.requestKind === 'component' ? 'Valider → bon de prélèvement' : 'Valider → bon de sortie'}
                               </button>
@@ -2026,16 +2044,22 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
                     <div className="space-y-2 mt-1">
                       {(procReq.request.lines || []).map((l) => {
                         const it = items.find((x) => String(x.id) === String(l.itemId));
+                        const chosen = procSources[l.id] || 'magasin';
+                        const availChosen = it ? stockAtLocation(it, chosen) : 0;
+                        const shortChosen = availChosen < Number(l.qty || 0);
                         return (
                           <div key={l.id} className="grid sm:grid-cols-[1.5fr_11rem] gap-2 items-center">
                             <div className="text-xs font-bold text-gray-700">{l.qty}× {l.itemName}
-                              <div className="text-[10px] text-gray-400 font-normal">Dispo actuelle — Entrepôt : {it ? stockAtLocation(it, 'entrepot') : '—'} · Magasin : {it ? stockAtLocation(it, 'magasin') : '—'}</div>
+                              <div className="text-[10px] text-gray-400 font-normal">Dispo actuelle — Magasin : {it ? stockAtLocation(it, 'magasin') : '—'} · Entrepôt : {it ? stockAtLocation(it, 'entrepot') : '—'}</div>
                             </div>
-                            <select className={inputCls} value={procSources[l.id] || 'entrepot'}
-                              onChange={(e) => setProcSources({ ...procSources, [l.id]: e.target.value })}>
-                              <option value="entrepot">Entrepôt</option>
-                              <option value="magasin">Magasin (Buffer)</option>
-                            </select>
+                            <div>
+                              <select className={`${inputCls} ${shortChosen ? 'border-rose-400 text-rose-700 bg-rose-50' : ''}`} value={chosen}
+                                onChange={(e) => setProcSources({ ...procSources, [l.id]: e.target.value })}>
+                                <option value="magasin">Magasin (Buffer) — neuf</option>
+                                <option value="entrepot">Entrepôt — seconde main</option>
+                              </select>
+                              {shortChosen && <div className="text-[10px] font-semibold text-rose-600 mt-0.5">Couvre {availChosen}/{l.qty} — pénurie signalée</div>}
+                            </div>
                           </div>
                         );
                       })}
@@ -2107,10 +2131,10 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
                     onChange={(e) => setRetLines({ ...retLines, [l.id]: e.target.checked ? remaining : 0 })} />
                   <span className="flex-1">{retMv.type === 'component' ? l.component : l.itemName}{retMv.type === 'component' && l.sourceItemName ? <span className="text-gray-400"> — {l.sourceItemName}{l.sourceRef ? ` · ${l.sourceRef}` : ''}</span> : null} <span className="text-gray-400">(reste {remaining})</span></span>
                   {retMv.type !== 'component' && (
-                    <select className="w-32 border border-gray-300 rounded-lg px-1.5 py-1 text-xs" value={retDests[l.id] || 'entrepot'}
+                    <select className="w-44 border border-gray-300 rounded-lg px-1.5 py-1 text-xs" value={retDests[l.id] || 'entrepot'}
                       onChange={(e) => setRetDests({ ...retDests, [l.id]: e.target.value })}>
-                      <option value="entrepot">→ Entrepôt</option>
-                      <option value="magasin">→ Magasin</option>
+                      <option value="magasin">→ Magasin (jamais utilisé)</option>
+                      <option value="entrepot">→ Entrepôt (utilisé)</option>
                     </select>
                   )}
                   <input type="number" min="0" max={remaining} className="w-20 border border-gray-300 rounded-lg px-2 py-1 text-sm text-center"
@@ -2218,7 +2242,7 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
           <div className="bg-white rounded-2xl shadow-2xl w-full max-w-4xl p-4 sm:p-5 max-h-[92vh] overflow-y-auto">
             <div className="font-bold text-base mb-1">Bon de récupération — matériel ramené d'un site</div>
             <div className="text-xs text-gray-500 mb-3">Matériel n'ayant jamais transité par le stock STHIC. La condition détermine l'entrée en stock.</div>
-            <RecoveryLinesEditor items={items.filter((i) => i.active)} lines={recLines} setLines={setRecLines} disabled={busy} inputCls={inputCls} />
+            <RecoveryLinesEditor items={items.filter((i) => i.active)} lines={recLines} setLines={setRecLines} disabled={busy} inputCls={inputCls} initial={recInitial} />
             <label className="flex items-center gap-2 text-sm mt-3 font-semibold text-gray-700">
               <input type="checkbox" checked={recInitial} onChange={(e) => setRecInitial(e.target.checked)} />
               Inventaire initial — stock déjà sur place, sans site d'origine
@@ -2358,10 +2382,8 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
             {transOpen.mode === 'reinstatement' && (
               <div className="mb-2">
                 <label className={labelCls}>Destination du stock réparé</label>
-                <select className={inputCls} value={transDestination} disabled={busy} onChange={(e) => setTransDestination(e.target.value)}>
-                  <option value="entrepot">Entrepôt</option>
-                  <option value="magasin">Magasin (Buffer)</option>
-                </select>
+                <div className={`${inputCls} bg-gray-100 text-gray-600 font-semibold flex items-center`}>Entrepôt — seconde main</div>
+                <div className="text-[10px] text-gray-400 mt-0.5">Le réparé reste à l'Entrepôt (jamais réintégré au Magasin) jusqu'à sa remise en service sur site via une sortie.</div>
               </div>
             )}
             <div className="mb-2">

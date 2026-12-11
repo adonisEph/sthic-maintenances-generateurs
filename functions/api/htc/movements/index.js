@@ -174,13 +174,14 @@ export async function onRequestPost({ request, env, data }) {
         continue;
       }
       // Article créé à la volée : réception d'un matériel jamais catalogué.
-      // Anti-doublon : même désignation (casse ignorée) + même lieu → réutilisation.
+      // Anti-doublon STRICT par désignation : un même matériel = une seule fiche,
+      // le lieu physique est porté par les lignes de bons (sinon le suivi éclate).
       const ni = l?.newItem || {};
       const name = String(ni.name || '').trim();
       const location = String(ni.location || '').trim();
       if (!name) return json({ error: 'Désignation requise pour un nouvel article.' }, { status: 400 });
       if (!['entrepot', 'magasin'].includes(location)) return json({ error: 'Lieu invalide pour un nouvel article.' }, { status: 400 });
-      let it = await env.DB.prepare('SELECT * FROM htc_items WHERE LOWER(TRIM(name)) = LOWER(?) AND location = ?').bind(name, location).first();
+      let it = await env.DB.prepare('SELECT * FROM htc_items WHERE LOWER(TRIM(name)) = LOWER(?) ORDER BY created_at LIMIT 1').bind(name).first();
       if (!it) {
         const nid = newId();
         await env.DB.prepare(
@@ -195,7 +196,9 @@ export async function onRequestPost({ request, env, data }) {
         ).run();
         it = { id: nid, name, location, unit: 'pièce' };
       }
-      clean.push({ item: it, qty, lineLoc: String(it.location || 'entrepot') });
+      // Lieu physique de la ligne = celui choisi pour cette entrée (Magasin par
+      // défaut, Entrepôt admis pour le matériel volumineux).
+      clean.push({ item: it, qty, lineLoc: location });
     }
 
     const signatureName = String(body?.signatureName || '').trim();

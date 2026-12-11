@@ -55,11 +55,13 @@ export async function onRequestPost({ request, env, data }) {
     const movId = newId();
     const number = await allocHtcNumber(env, type);
     const isReinstate = type === 'reinstatement';
-    const requestedDest = String(body?.destination || '').trim();
-    const destination = isReinstate && ['entrepot', 'magasin'].includes(requestedDest) ? requestedDest : 'entrepot';
+    // Règle métier stricte : le matériel réparé reste à l'Entrepôt (il ne peut
+    // JAMAIS être réintégré au Magasin) jusqu'à sa remise en service sur site —
+    // qui passera par une sortie classique depuis l'Entrepôt.
+    const destination = 'entrepot';
 
-    // 19 colonnes / 15 binds — la quarantaine vit à l'Entrepôt, mais une
-    // réintégration peut rejoindre physiquement l'Entrepôt ou le Magasin buffer.
+    // 19 colonnes / 15 binds — la quarantaine vit à l'Entrepôt et la
+    // réintégration y reste aussi (univers seconde main).
     // (la quarantaine Retour Site vit physiquement à l'Entrepôt).
     await env.DB.prepare(
       `INSERT INTO htc_movements (id, number, type, location, movement_date, site_id, site_name, reason,
