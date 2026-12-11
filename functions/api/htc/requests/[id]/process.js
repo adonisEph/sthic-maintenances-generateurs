@@ -1,6 +1,6 @@
 import { ensureAdminUser, newId, isoNow } from '../../../_utils/db.js';
 import { json, requireAuth, readJson, ymdToday } from '../../../_utils/http.js';
-import { isHtcManager, htcZoneOk, allocHtcNumber, htcStockLocationMap, mapRequest, mapMovement, htcMovementById } from '../../_utils.js';
+import { isHtcManager, htcZoneOk, allocHtcNumber, htcStockLocationMap, mapRequest, mapMovement, htcMovementById, htcResolveComponent } from '../../_utils.js';
 
 // POST { action: 'issue' | 'reject', rejectReason?, movementDate?, signatureName?, signatureImage?, force? }
 // issue  -> crée le BON DE SORTIE (BS-AAAA-NNNN) + lie la demande
@@ -41,22 +41,29 @@ export async function onRequestPost({ request, env, data, params }) {
       const compLines = compRes?.results || [];
       if (!compLines.length) return json({ error: 'Demande sans composant.' }, { status: 409 });
 
-      // Le magasinier précise le générateur source (article + réf.) par ligne.
+      // Le magasinier précise par ligne : générateur source (article + réf.) et
+      // destination ('mounted' → GE destinataire | 'stock' → stock Entrepôt).
       const sources = body?.sources && typeof body.sources === 'object' ? body.sources : {};
       const lineSrc = new Map();
       for (const cl of compLines) {
         const s = sources[cl.id] || {};
         const itemId = String(s.itemId || '').trim();
         if (!itemId) return json({ error: `Générateur source à préciser pour « ${cl.component} ».` }, { status: 400 });
-        lineSrc.set(cl.id, { itemId, ref: String(s.ref || '').trim() });
+        const dest = ['mounted', 'stock'].includes(String(s.dest || '')) ? String(s.dest) : 'mounted';
+        const destItemId = String(s.destItemId || '').trim();
+        if (dest === 'mounted' && !destItemId) {
+          return json({ error: `GE destinataire à préciser pour « ${cl.component} ».` }, { status: 400 });
+        }
+        lineSrc.set(cl.id, { itemId, ref: String(s.ref || '').trim(), dest, destItemId, destRef: String(s.destRef || '').trim() });
       }
-      const srcIds = [...new Set([...lineSrc.values()].map((s) => s.itemId))];
+      const srcIds = [...new Set([...lineSrc.values()].flatMap((s) => [s.itemId, s.destItemId]).filter(Boolean))];
       const itemsRes = await env.DB.prepare(
         `SELECT id, name FROM htc_items WHERE id IN (${srcIds.map(() => '?').join(',')})`
       ).bind(...srcIds).all();
       const itemById = new Map((itemsRes?.results || []).map((r) => [r.id, r]));
       for (const s of lineSrc.values()) {
         if (!itemById.has(s.itemId)) return json({ error: 'Générateur source introuvable.' }, { status: 400 });
+        if (s.dest === 'mounted' && !itemById.has(s.destItemId)) return json({ error: 'GE destinataire introuvable.' }, { status: 400 });
       }
 
       const signatureName = String(body?.signatureName || '').trim() || String(req.signature_name || '').trim();
@@ -90,9 +97,28 @@ export async function onRequestPost({ request, env, data, params }) {
       for (const cl of compLines) {
         const s = lineSrc.get(cl.id);
         const it = itemById.get(s.itemId);
+        const dIt = s.destItemId ? itemById.get(s.destItemId) : null;
+        // Le composant devient un article catalogue (spec de la demande ou
+        // rattachement par nom) — nécessaire pour créditer le stock au retour.
+        let spec = null;
+        try { const p = JSON.parse(cl.spec || 'null'); if (p && p.subcategoryId) spec = p; } catch { spec = null; }
+        let comp;
+        try {
+          comp = await htcResolveComponent(env, { spec, component: cl.component, itemId: cl.item_id, createdBy: String(data.user.id) });
+        } catch (e) { return json({ error: e.message }, { status: 400 }); }
+        if (s.dest === 'stock' && !comp.itemId) {
+          return json({ error: `« ${comp.name} » n'est pas catalogué — entrée en stock impossible.` }, { status: 400 });
+        }
         await env.DB.prepare(
-          'UPDATE htc_component_lines SET movement_id = ?, source_item_id = ?, source_item_name = ?, source_ref = ? WHERE id = ?'
-        ).bind(movId, s.itemId, String(it?.name || ''), s.ref, cl.id).run();
+          'UPDATE htc_component_lines SET movement_id = ?, source_item_id = ?, source_item_name = ?, source_ref = ?, item_id = ?, dest = ?, dest_item_id = ?, dest_item_name = ?, dest_ref = ? WHERE id = ?'
+        ).bind(movId, s.itemId, String(it?.name || ''), s.ref,
+          comp.itemId, s.dest, dIt?.id || '', dIt?.name || '', s.destRef, cl.id).run();
+        if (s.dest === 'stock') {
+          await env.DB.prepare(
+            `INSERT INTO htc_movement_lines (id, movement_id, item_id, item_name, location, qty, qty_returned, item_condition)
+             VALUES (?, ?, ?, ?, 'entrepot', ?, 0, 'fonctionnel')`
+          ).bind(newId(), movId, comp.itemId, comp.name, Number(cl.qty || 0)).run();
+        }
       }
 
       await env.DB.prepare(
@@ -101,10 +127,11 @@ export async function onRequestPost({ request, env, data, params }) {
 
       const mov = await htcMovementById(env, movId);
       const clOut = await env.DB.prepare('SELECT * FROM htc_component_lines WHERE movement_id = ?').bind(movId).all();
+      const mlOut = await env.DB.prepare('SELECT * FROM htc_movement_lines WHERE movement_id = ?').bind(movId).all();
       const reqRow = await env.DB.prepare('SELECT * FROM htc_requests WHERE id = ?').bind(id).first();
       return json({
         ok: true,
-        movement: mapMovement(mov, [], clOut?.results || []),
+        movement: mapMovement(mov, mlOut?.results || [], clOut?.results || []),
         request: mapRequest(reqRow, [], clOut?.results || [])
       }, { status: 201 });
     }

@@ -54,7 +54,7 @@ export async function onRequestGet({ env, data }) {
          FROM htc_items i
          LEFT JOIN (
            SELECT l.item_id,
-                  SUM(CASE WHEN m.type IN ('entry', 'return', 'reinstatement') THEN l.qty
+                  SUM(CASE WHEN m.type IN ('entry', 'return', 'reinstatement', 'component', 'component_return') THEN l.qty
                            WHEN m.type = 'recovery' AND l.item_condition = 'fonctionnel' THEN l.qty
                            WHEN m.type IN ('exit', 'dotation') THEN -l.qty ELSE 0 END) AS stock
            FROM htc_movement_lines l

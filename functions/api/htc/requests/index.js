@@ -1,6 +1,6 @@
 import { ensureAdminUser, newId, isoNow } from '../../_utils/db.js';
 import { json, requireAuth, readJson } from '../../_utils/http.js';
-import { isHtcManager, canHtcRequest, htcZoneOk, allocHtcNumber, mapRequest, HTC_ZONE } from '../_utils.js';
+import { isHtcManager, canHtcRequest, htcZoneOk, allocHtcNumber, mapRequest, htcResolveNewItem, HTC_ZONE } from '../_utils.js';
 
 const REQ_ROLES = ['field_supervisor', 'technician', 'htc_supervisor', 'manager', 'warehouse', 'admin'];
 
@@ -73,11 +73,23 @@ export async function onRequestPost({ request, env, data }) {
     }
     const cleanComps = [];
     for (const c of components) {
-      const name = String(c?.component || '').trim();
       const qty = Math.floor(Number(c?.qty));
-      if (!name || name.length > 120) return json({ error: 'Désignation du composant requise (≤120 car.).' }, { status: 400 });
       if (!Number.isFinite(qty) || qty < 1 || qty > 10000) return json({ error: 'Quantité composant invalide.' }, { status: 400 });
-      cleanComps.push({ name, qty });
+      let name = '';
+      let specJson = '';
+      if (String(c?.spec?.subcategoryId || '').trim()) {
+        // Composant structuré : désignation générée (tous les champs requis),
+        // l'article catalogue sera résolu/créé à la validation du bon PC.
+        try {
+          const resolved = await htcResolveNewItem(env, { subcategoryId: c.spec.subcategoryId, attrs: c.spec.attrs, requireAll: true });
+          name = resolved.name;
+          specJson = JSON.stringify({ subcategoryId: c.spec.subcategoryId, attrs: resolved.attrs });
+        } catch (e) { return json({ error: e.message }, { status: 400 }); }
+      } else {
+        name = String(c?.component || '').trim();
+        if (!name || name.length > 120) return json({ error: 'Désignation du composant requise (≤120 car.).' }, { status: 400 });
+      }
+      cleanComps.push({ name, qty, specJson });
     }
 
     const onBehalf = body?.onBehalf && isHtcManager(data) ? body.onBehalf : null;
@@ -174,8 +186,8 @@ export async function onRequestPost({ request, env, data }) {
     }
     for (const c of cleanComps) {
       await env.DB.prepare(
-        'INSERT INTO htc_component_lines (id, request_id, component, qty, created_at) VALUES (?, ?, ?, ?, ?)'
-      ).bind(newId(), id, c.name, c.qty, now).run();
+        'INSERT INTO htc_component_lines (id, request_id, component, qty, created_at, spec) VALUES (?, ?, ?, ?, ?, ?)'
+      ).bind(newId(), id, c.name, c.qty, now, c.specJson).run();
     }
 
     const row = await env.DB.prepare('SELECT * FROM htc_requests WHERE id = ?').bind(id).first();

@@ -38,6 +38,9 @@ export async function onRequestPost({ request, env, data, params }) {
       for (const l of inLines) {
         const cl = clMap.get(String(l?.lineId || ''));
         if (!cl) return json({ error: 'Composant du bon de prélèvement introuvable.' }, { status: 400 });
+        if (String(cl.dest || '') === 'stock') {
+          return json({ error: `« ${cl.component} » est entré en stock Entrepôt au prélèvement — rien à retourner.` }, { status: 400 });
+        }
         const qty = Math.floor(Number(l?.qty));
         const remaining = Number(cl.qty) - Number(cl.qty_returned || 0);
         if (!Number.isFinite(qty) || qty < 1) return json({ error: 'Quantité retournée invalide.' }, { status: 400 });
@@ -79,9 +82,22 @@ export async function onRequestPost({ request, env, data, params }) {
       ).run();
 
       for (const c of clean) {
+        const cl = c.cl;
+        // Le retour ramène physiquement la pièce à l'Entrepôt : quand le
+        // composant est catalogué, on crédite son stock (ligne « fonctionnel »).
         await env.DB.prepare(
-          'INSERT INTO htc_component_lines (id, movement_id, component, qty, qty_returned, source_item_id, source_item_name, source_ref, created_at) VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?)'
-        ).bind(newId(), movId, c.cl.component, c.qty, c.cl.source_item_id || '', c.cl.source_item_name || '', c.cl.source_ref || '', now).run();
+          `INSERT INTO htc_component_lines (id, movement_id, component, qty, qty_returned, source_item_id, source_item_name, source_ref, created_at,
+            item_id, spec, dest, dest_item_id, dest_item_name, dest_ref)
+           VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        ).bind(newId(), movId, cl.component, c.qty, cl.source_item_id || '', cl.source_item_name || '', cl.source_ref || '', now,
+          cl.item_id || '', cl.spec || '{}', cl.item_id ? 'stock' : (cl.dest || ''),
+          cl.dest_item_id || '', cl.dest_item_name || '', cl.dest_ref || '').run();
+        if (cl.item_id) {
+          await env.DB.prepare(
+            `INSERT INTO htc_movement_lines (id, movement_id, item_id, item_name, location, qty, qty_returned, item_condition)
+             VALUES (?, ?, ?, ?, 'entrepot', ?, 0, 'fonctionnel')`
+          ).bind(newId(), movId, cl.item_id, cl.component, c.qty).run();
+        }
       }
 
       await recomputeHtcMovementReturns(env, exitId);

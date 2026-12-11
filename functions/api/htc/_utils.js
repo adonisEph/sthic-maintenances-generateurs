@@ -55,7 +55,8 @@ export async function allocHtcNumber(env, kind) {
 }
 
 // Stock calculé par article (bons non annulés) :
-//   stock     = Σ entrées + Σ retours BS + Σ réintégrations + Σ récupérations « fonctionnel » − Σ sorties
+//   stock     = Σ entrées + Σ retours BS + Σ réintégrations + Σ récupérations « fonctionnel »
+//               + Σ prélèvements « stock » + Σ retours composants − Σ sorties
 //   stockSite = Σ récupérations non-fonctionnelles − Σ réintégrations − Σ remises client HTC
 // siteCond  = même découpe par condition d'origine (defectueux / a_reparer / hs).
 // Renvoie { [itemId]: { stock, stockSite, siteCond } } pour le lieu donné (lieu stocké par ligne).
@@ -63,7 +64,7 @@ export async function htcStockMap(env, location = null) {
   const locClause = location ? 'AND l.location = ?' : '';
   const stmt = `
     SELECT l.item_id AS item_id,
-           SUM(CASE WHEN m.type IN ('entry', 'return', 'reinstatement') THEN l.qty
+           SUM(CASE WHEN m.type IN ('entry', 'return', 'reinstatement', 'component', 'component_return') THEN l.qty
                     WHEN m.type = 'recovery' AND l.item_condition = 'fonctionnel' THEN l.qty
                     WHEN m.type IN ('exit', 'dotation') THEN -l.qty ELSE 0 END) AS stock,
            SUM(CASE WHEN m.type = 'recovery' AND l.item_condition != 'fonctionnel' THEN l.qty
@@ -102,7 +103,7 @@ export async function htcStockMap(env, location = null) {
 export async function htcStockLocationMap(env) {
   const res = await env.DB.prepare(
     `SELECT l.item_id AS item_id, l.location AS location,
-            SUM(CASE WHEN m.type IN ('entry', 'return', 'reinstatement') THEN l.qty
+            SUM(CASE WHEN m.type IN ('entry', 'return', 'reinstatement', 'component', 'component_return') THEN l.qty
                      WHEN m.type = 'recovery' AND l.item_condition = 'fonctionnel' THEN l.qty
                      WHEN m.type IN ('exit', 'dotation') THEN -l.qty ELSE 0 END) AS stock
      FROM htc_movement_lines l
@@ -261,7 +262,13 @@ export function mapRequest(r, lines, compLines) {
       qty: Number(l.qty || 0),
       sourceItemId: l.source_item_id || '',
       sourceItemName: l.source_item_name || '',
-      sourceRef: l.source_ref || ''
+      sourceRef: l.source_ref || '',
+      itemId: l.item_id || '',
+      spec: l.spec || '{}',
+      dest: l.dest || '',
+      destItemId: l.dest_item_id || '',
+      destItemName: l.dest_item_name || '',
+      destRef: l.dest_ref || ''
     }))
   };
 }
@@ -310,7 +317,12 @@ export function mapMovement(r, lines, compLines) {
       qtyReturned: Number(l.qty_returned || 0),
       sourceItemId: l.source_item_id || '',
       sourceItemName: l.source_item_name || '',
-      sourceRef: l.source_ref || ''
+      sourceRef: l.source_ref || '',
+      itemId: l.item_id || '',
+      dest: l.dest || '',
+      destItemId: l.dest_item_id || '',
+      destItemName: l.dest_item_name || '',
+      destRef: l.dest_ref || ''
     }))
   };
 }
@@ -352,6 +364,7 @@ const htcNorm = (v) => String(v || '').replace(/\s+/g, ' ').trim();
 // attrs, existed } ; ne crée rien : l'appelant insère si !existed.
 export async function htcResolveNewItem(env, ni = {}) {
   const subcategoryId = String(ni.subcategoryId || '').trim();
+  const requireAll = ni.requireAll === true;
   let name = '';
   let unit = htcNorm(ni.unit) || 'pièce';
   let category = htcNorm(ni.category) || 'other';
@@ -371,6 +384,7 @@ export async function htcResolveNewItem(env, ni = {}) {
     const parts = [];
     for (const f of fields?.results || []) {
       const v = htcNorm(src[f.id]);
+      if (!v && requireAll) throw new Error(`Champ « ${f.label} » requis pour « ${sub.label} ».`);
       if (!v) continue;
       attrs[f.id] = v;
       parts.push(v);
@@ -386,4 +400,43 @@ export async function htcResolveNewItem(env, ni = {}) {
   const item = await env.DB.prepare('SELECT * FROM htc_items WHERE LOWER(TRIM(name)) = LOWER(?) ORDER BY created_at LIMIT 1').bind(name).first();
   if (item) return { name, category, unit, subcategoryId, attrs, existed: true, item };
   return { name, category, unit, subcategoryId, attrs, existed: false };
+}
+
+// Insère la fiche résolue si elle n'existe pas — retourne toujours l'article.
+export async function htcFindOrCreateItem(env, resolved, { location = 'entrepot', notes = '', createdBy = '' } = {}) {
+  if (resolved.existed && resolved.item) return resolved.item;
+  const nid = newId();
+  const now = isoNow();
+  await env.DB.prepare(
+    'INSERT INTO htc_items (id, name, category, location, unit, notes, active, created_by, created_at, updated_at, subcategory_id, attrs) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?)'
+  ).bind(
+    nid, resolved.name, resolved.category || 'other', location, resolved.unit || 'pièce',
+    String(notes || ''), String(createdBy || ''), now, now,
+    resolved.subcategoryId || '', JSON.stringify(resolved.attrs || {})
+  ).run();
+  return { id: nid, name: resolved.name, location, unit: resolved.unit };
+}
+
+// Résout un composant prélevé vers un article catalogue :
+//   itemId           → article existant obligatoire
+//   spec.subcategoryId → article structuré (tous les champs requis), créé à l'Entrepôt si absent
+//   component (texte) → rattachement à la fiche du même nom si elle existe (flux hérité)
+// Retourne { itemId, name, spec } — itemId '' seulement pour le texte libre sans fiche.
+export async function htcResolveComponent(env, { itemId = '', spec = null, component = '', createdBy = '' } = {}) {
+  const pickedId = String(itemId || '').trim();
+  if (pickedId) {
+    const it = await env.DB.prepare('SELECT * FROM htc_items WHERE id = ? AND active = 1').bind(pickedId).first();
+    if (!it) throw new Error('Composant introuvable au catalogue.');
+    return { itemId: it.id, name: it.name, spec: '' };
+  }
+  const subId = String(spec?.subcategoryId || '').trim();
+  if (subId) {
+    const resolved = await htcResolveNewItem(env, { subcategoryId: subId, attrs: spec?.attrs, requireAll: true });
+    const item = await htcFindOrCreateItem(env, resolved, { location: 'entrepot', createdBy });
+    return { itemId: item.id, name: item.name, spec: JSON.stringify(resolved.attrs || {}) };
+  }
+  const name = htcNorm(component);
+  if (!name || name.length > 120) throw new Error('Désignation du composant requise (≤120 car.).');
+  const it = await env.DB.prepare('SELECT id, name FROM htc_items WHERE LOWER(TRIM(name)) = LOWER(?) AND active = 1 ORDER BY created_at LIMIT 1').bind(name).first();
+  return { itemId: it?.id || '', name: it?.name || name, spec: '' };
 }

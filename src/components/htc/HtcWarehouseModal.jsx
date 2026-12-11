@@ -99,16 +99,21 @@ function bonInnerHtml(mv) {
     reinstatement: ['Date', 'Désignation', 'Quantité', 'État d’origine', 'Réparé par', 'Destination'],
     client_return: ['Date', 'Désignation', 'Quantité', 'État', 'Remis par', 'Bénéficiaire'],
     dotation: ['Date', 'Désignation', 'Quantité', 'Agent doté', 'Fonction', 'N° SWO'],
-    component: ['Date', 'Composant', 'Quantité', 'GE source', 'Réf. GE', 'Bénéficiaire'],
+    component: ['Date', 'Composant', 'Quantité', 'GE source', 'Réf. GE', 'Destination'],
     component_return: ['Date', 'Composant', 'Quantité', 'GE source', 'N° PC', 'Provenance']
   };
   const heads = HEADS[mv.type] || ['Date', 'Désignation', 'Quantité', 'Lieu', '', ''];
   const cells = (l) => {
-    // Lignes composants : pas d'article catalogue — désignation = composant,
-    // traçabilité = GE source + référence de l'unité.
+    // Lignes composants : désignation = composant, traçabilité = GE source +
+    // destination de la pièce (GE destinataire ou stock Entrepôt).
     if (mv.type === 'component' || mv.type === 'component_return') {
       const base = `<td class="c">${esc(fmtDate(mv.movementDate))}</td><td class="desig">${esc(l.component)}</td><td class="c">${l.qty}</td>`;
-      if (mv.type === 'component') return `${base}<td class="c">${esc(l.sourceItemName || '—')}</td><td class="c">${esc(l.sourceRef || '—')}</td><td class="c">${esc(mv.beneficiary || mv.requesterName || '—')}</td>`;
+      if (mv.type === 'component') {
+        const destTxt = l.dest === 'stock' ? 'Stock Entrepôt'
+          : l.dest === 'mounted' ? `GE ${l.destItemName || '—'}${l.destRef ? ` · ${l.destRef}` : ''}`
+          : (mv.beneficiary || mv.requesterName || '—');
+        return `${base}<td class="c">${esc(l.sourceItemName || '—')}</td><td class="c">${esc(l.sourceRef || '—')}</td><td class="c">${esc(destTxt)}</td>`;
+      }
       return `${base}<td class="c">${esc(l.sourceItemName || '—')}</td><td class="c">${esc(mv.returnOfNumber || '—')}</td><td class="c">${esc(mv.provenance || mv.siteName || '—')}</td>`;
     }
     const base = `<td class="c">${esc(fmtDate(mv.movementDate))}</td><td class="desig">${esc(l.itemName)}</td><td class="c">${l.qty}</td>`;
@@ -236,18 +241,23 @@ async function bonPdf(mv) {
   }
 }
 
-// ---------- Lignes composants GE (texte libre — pas du catalogue) ----------
-const ComponentLinesEditor = ({ lines, setLines, disabled, inputCls }) => {
-  const addLine = () => setLines([...lines, { component: '', qty: 1 }]);
+// ---------- Lignes composants GE (sélecteur structuré — le composant est un article catalogue) ----------
+const compBlankSpec = () => ({ spec: { catId: '', subId: '', attrs: {} }, qty: 1 });
+const ComponentLinesEditor = ({ lines, setLines, disabled, inputCls, taxonomy, items, onAddOption }) => {
+  const addLine = () => setLines([...lines, compBlankSpec()]);
   const setLine = (i, patch) => setLines(lines.map((l, idx) => (idx === i ? { ...l, ...patch } : l)));
   const removeLine = (i) => setLines(lines.filter((_, idx) => idx !== i));
   return (
-    <div className="space-y-1.5">
+    <div className="space-y-2">
       {lines.map((l, i) => (
-        <div key={i} className="grid grid-cols-[1fr_4.5rem_2rem] sm:grid-cols-[1fr_5.5rem_2rem] gap-2 items-center">
-          <input className={inputCls} placeholder="Composant (ex. Alternateur, Carte AVR, Radiateur…)" value={l.component} onChange={(e) => setLine(i, { component: e.target.value })} disabled={disabled} />
-          <input type="number" min="1" className={`${inputCls} text-center`} value={l.qty} onChange={(e) => setLine(i, { qty: e.target.value })} disabled={disabled} />
-          <button type="button" className="text-gray-400 hover:text-rose-500 font-bold text-lg disabled:opacity-40" onClick={() => removeLine(i)} disabled={disabled || lines.length <= 1}>×</button>
+        <div key={i} className="border border-gray-200 rounded-lg p-2.5 bg-gray-50/60">
+          <ItemSpecPicker taxonomy={taxonomy} items={items} onAddOption={onAddOption} disabled={disabled} inputCls={inputCls}
+            value={l.spec} onChange={(spec) => setLine(i, { spec })} />
+          <div className="flex items-center gap-2 mt-2 justify-end">
+            <span className="text-[10px] font-bold uppercase tracking-wide text-gray-400">Qté</span>
+            <input type="number" min="1" className={`${inputCls} w-24 text-center`} value={l.qty} onChange={(e) => setLine(i, { qty: e.target.value })} disabled={disabled} />
+            <button type="button" className="text-gray-400 hover:text-rose-500 font-bold text-lg disabled:opacity-40" onClick={() => removeLine(i)} disabled={disabled || lines.length <= 1}>×</button>
+          </div>
         </div>
       ))}
       <button type="button" onClick={addLine} disabled={disabled} className="text-xs font-semibold text-indigo-700 hover:text-indigo-900 disabled:opacity-40">+ Ajouter un composant</button>
@@ -670,7 +680,7 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
   const [formSite, setFormSite] = useState('');
   const [formSiteIds, setFormSiteIds] = useState([]); // multi-sites (demande globale)
   const [formKind, setFormKind] = useState('site'); // 'site' | 'dotation' | 'component'
-  const [formComps, setFormComps] = useState([{ component: '', qty: 1 }]); // composants GE (texte libre)
+  const [formComps, setFormComps] = useState([compBlankSpec()]); // composants GE (sélecteur structuré)
   const [dotAgentId, setDotAgentId] = useState('');
   const [dotAgentName, setDotAgentName] = useState('');
   const [dotOther, setDotOther] = useState(false); // agent interne hors maintenance (pas de compte)
@@ -686,8 +696,8 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
 
   // Prélèvement de composants direct (magasinier) — PC
   const [pcOpen, setPcOpen] = useState(false);
-  const pcBlankLine = { sourceItemId: '', sourceRef: '', component: '', qty: 1 };
-  const [pcLines, setPcLines] = useState([pcBlankLine]);
+  const pcBlankLine = () => ({ sourceItemId: '', sourceRef: '', spec: { catId: '', subId: '', attrs: {} }, qty: 1, dest: 'mounted', destItemId: '', destRef: '' });
+  const [pcLines, setPcLines] = useState([pcBlankLine()]);
   const [pcSite, setPcSite] = useState('');
   const [pcBeneficiary, setPcBeneficiary] = useState('');
   const [pcDate, setPcDate] = useState('');
@@ -964,6 +974,16 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
       sub: s.idSite && s.nameSite ? `ID : ${s.idSite}` : ''
     }))
   ]), [sitesBzv]);
+  // GE sources/destinataires d'un prélèvement : articles de la sous-catégorie
+  // « Groupe électrogène » en priorité — repli sur tout le catalogue actif.
+  const geOptions = useMemo(() => {
+    const ge = items.filter((it) => it.active && it.subcategoryId === 's_groupe_electrogene');
+    const list = ge.length ? ge : items.filter((it) => it.active);
+    return list.map((it) => ({
+      id: it.id, label: it.name,
+      sub: `${LOCATION_LABEL[it.location] || it.location}${it.subcategoryLabel ? ` · ${it.subcategoryLabel}` : ''}`
+    }));
+  }, [items]);
   const agentOptions = useMemo(() => agents.map((a) => ({
     id: a.name,
     label: a.name,
@@ -976,7 +996,7 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
   const submitRequest = async () => {
     const isComp = formKind === 'component';
     const lines = formLines.filter((l) => l.itemId && Number(l.qty) >= 1);
-    const components = formComps.filter((l) => l.component.trim() && Number(l.qty) >= 1);
+    const components = formComps.filter((l) => specComplete(l.spec, taxonomy) && Number(l.qty) >= 1);
     if (isComp && !components.length) return alert('Ajoute au moins un composant.');
     if (!isComp && !lines.length) return alert('Ajoute au moins un article.');
     const site = sitesBzv.find((s) => String(s.id) === String(formSite));
@@ -988,7 +1008,7 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
         method: 'POST',
         body: JSON.stringify({
           lines: isComp ? [] : lines.map((l) => ({ itemId: l.itemId, qty: Number(l.qty) })),
-          ...(isComp ? { components: components.map((l) => ({ component: l.component.trim(), qty: Number(l.qty) })) } : {}),
+          ...(isComp ? { components: components.map((l) => ({ spec: { subcategoryId: l.spec.subId, attrs: l.spec.attrs }, qty: Number(l.qty) })) } : {}),
           siteId: divers ? '' : (site?.id || ''), siteName: divers ? DIVERS_SITE_LABEL : (site ? siteLabel(site) : ''),
           siteIds: realSiteIds, siteNames: realSiteIds.map((sid) => { const s = sitesBzv.find((x) => String(x.id) === String(sid)); return s ? siteLabel(s) : ''; }),
           requestKind: formKind,
@@ -1000,7 +1020,7 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
           ...(onBehalf && isManager ? { onBehalf: { role: behalfRole, name: behalfName } } : {})
         })
       });
-      setFormOpen(false); setFormLines([{ itemId: '', qty: 1 }]); setFormComps([{ component: '', qty: 1 }]); setFormSite(''); setFormSiteIds([]); setFormKind('site');
+      setFormOpen(false); setFormLines([{ itemId: '', qty: 1 }]); setFormComps([compBlankSpec()]); setFormSite(''); setFormSiteIds([]); setFormKind('site');
       setDotAgentId(''); setDotAgentName(''); setDotOther(false); setDotOtherName(''); setDotOtherRole('');
       setFormSigImg(''); setFormSigName(''); setFormReason(''); setFormNotes(''); setFormSwo('');
       setOnBehalf(false); setBehalfName('');
@@ -1063,7 +1083,11 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
             action: 'issue', movementDate: procDate || undefined, signatureName: procSigName, signatureImage: procSigImg, swoNumber: procSwo, beneficiaryName: procBeneficiary, force,
             ...(procReq.request.requestKind === 'component' ? {
               sources: Object.fromEntries((procReq.request.componentLines || []).map((cl) => [
-                cl.id, { itemId: procSources[cl.id]?.itemId || '', ref: procSources[cl.id]?.ref || '' }
+                cl.id, {
+                  itemId: procSources[cl.id]?.itemId || '', ref: procSources[cl.id]?.ref || '',
+                  dest: procSources[cl.id]?.dest || 'mounted',
+                  destItemId: procSources[cl.id]?.destItemId || '', destRef: procSources[cl.id]?.destRef || ''
+                }
               ]))
             } : { lineSources: procSources })
           })
@@ -1106,11 +1130,13 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
     finally { setBusy(false); }
   };
 
-  // Bon de prélèvement de composants direct (magasinier) — pas de stock touché :
-  // le GE reste une unité entière, on trace juste quelles pièces ont été prélevées.
+  // Bon de prélèvement de composants direct (magasinier) — par ligne :
+  // « Monté sur un GE » (traçabilité) ou « → Stock Entrepôt » (entrée en stock).
   const submitPc = async () => {
-    const lines = pcLines.filter((l) => l.sourceItemId && l.component.trim() && Number(l.qty) >= 1);
-    if (!lines.length) return alert('Renseigne au moins un composant avec son GE source.');
+    const valid = (l) => l.sourceItemId && specComplete(l.spec, taxonomy) && Number(l.qty) >= 1
+      && (l.dest === 'stock' || (l.dest === 'mounted' && l.destItemId));
+    const lines = pcLines.filter(valid);
+    if (!lines.length) return alert('Renseigne au moins un composant complet (GE source, composant, destination).');
     if (!pcSigImg && !pcSigName.trim()) return alert('Signature requise.');
     const site = sitesBzv.find((s) => String(s.id) === String(pcSite));
     const pcDivers = String(pcSite) === DIVERS_SITE_ID;
@@ -1120,15 +1146,20 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
         method: 'POST',
         body: JSON.stringify({
           type: 'component',
-          componentLines: lines.map((l) => ({ sourceItemId: l.sourceItemId, sourceRef: l.sourceRef.trim(), component: l.component.trim(), qty: Number(l.qty) })),
+          componentLines: lines.map((l) => ({
+            sourceItemId: l.sourceItemId, sourceRef: l.sourceRef.trim(),
+            spec: { subcategoryId: l.spec.subId, attrs: l.spec.attrs },
+            qty: Number(l.qty), dest: l.dest,
+            destItemId: l.dest === 'mounted' ? l.destItemId : '', destRef: l.destRef.trim()
+          })),
           movementDate: pcDate || undefined, reason: pcReason,
           siteId: pcDivers ? '' : (site?.id || ''), siteName: pcDivers ? DIVERS_SITE_LABEL : (site ? siteLabel(site) : ''),
           beneficiary: pcBeneficiary.trim(),
           signatureName: pcSigName, signatureImage: pcSigImg
         })
       });
-      setPcOpen(false); setPcLines([{ ...pcBlankLine }]); setPcSite(''); setPcBeneficiary(''); setPcDate(''); setPcReason(''); setPcSigImg(''); setPcSigName('');
-      await Promise.all([loadMovements(), loadStats()]);
+      setPcOpen(false); setPcLines([pcBlankLine()]); setPcSite(''); setPcBeneficiary(''); setPcDate(''); setPcReason(''); setPcSigImg(''); setPcSigName('');
+      await Promise.all([loadMovements(), loadItems(), loadStats()]);
       if (res?.movement && window.confirm(`Bon de prélèvement ${res.movement.number} créé. Imprimer ?`)) printBon(res.movement);
     } catch (e) { alert(e.message || 'Erreur.'); }
     finally { setBusy(false); }
@@ -1712,7 +1743,7 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
                           <span className={`${labelCls} text-center`}>Quantité</span>
                           <span></span>
                         </div>
-                        <ComponentLinesEditor lines={formComps} setLines={setFormComps} disabled={busy} inputCls={inputCls} />
+                        <ComponentLinesEditor lines={formComps} setLines={setFormComps} disabled={busy} inputCls={inputCls} taxonomy={taxonomy} items={items.filter((i) => i.active)} onAddOption={addTaxOption} />
                         <div className="text-[10px] text-gray-400 mt-1">Le générateur source sera désigné par le magasinier lors de la validation (article + référence de l'unité).</div>
                       </>
                     ) : (
@@ -1804,7 +1835,7 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
                     <button className={btnPrimary} onClick={submitRequest}
                       disabled={busy
                         || (formKind === 'dotation' && (dotOther ? (!dotOtherName.trim() || !dotOtherRole.trim()) : !dotAgentId))
-                        || (formKind === 'component' && !formComps.some((l) => l.component.trim() && Number(l.qty) >= 1))
+                        || (formKind === 'component' && !formComps.some((l) => specComplete(l.spec, taxonomy) && Number(l.qty) >= 1))
                         || (formKind !== 'component' && !formLines.some((l) => l.itemId && Number(l.qty) >= 1))
                         || (onBehalf && !behalfName.trim())
                         || (!(onBehalf && isManager) && !formSigImg && !formSigName.trim())}>
@@ -1925,7 +1956,7 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
                       <div className="text-xs text-gray-600 mt-1.5">
                         {mv.requesterName ? <><b>{mv.requesterName}</b>{mv.siteName ? ` → ${mv.siteName}` : ''} · </> : null}
                         {(mv.type === 'component' || mv.type === 'component_return')
-                          ? (mv.componentLines || []).map((l) => `${l.qty}× ${l.component}${l.qtyReturned ? ` (ret. ${l.qtyReturned})` : ''} [${l.sourceItemName || '?'}${l.sourceRef ? ` · ${l.sourceRef}` : ''}]`).join(' · ')
+                          ? (mv.componentLines || []).map((l) => `${l.qty}× ${l.component}${l.qtyReturned ? ` (ret. ${l.qtyReturned})` : ''} [${l.sourceItemName || '?'}${l.sourceRef ? ` · ${l.sourceRef}` : ''}${l.dest === 'stock' ? ' → stock' : l.destItemName ? ` → ${l.destItemName}` : ''}]`).join(' · ')
                           : mv.lines.map((l) => `${l.qty}× ${l.itemName}${l.qtyReturned ? ` (ret. ${l.qtyReturned})` : ''}${['recovery', 'reinstatement', 'client_return'].includes(mv.type) ? ` [${CONDITION_LABEL[l.condition] || 'Fonctionnel'}]` : ''}`).join(' · ')}
                       </div>
                       {mv.returnOfNumber ? <div className="text-[11px] text-gray-400 mt-0.5">Retour de {mv.returnOfNumber}</div> : null}
@@ -2220,20 +2251,42 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
               <>
                 {procReq.request.requestKind === 'component' && (
                   <div className="mb-3 border border-amber-200 bg-amber-50/50 rounded-xl p-3">
-                    <label className={`${labelCls} text-amber-900`}>GE source par composant * — article de l'unité retour + sa référence</label>
+                    <label className={`${labelCls} text-amber-900`}>GE source + destination par composant *</label>
                     <div className="space-y-2 mt-1">
-                      {(procReq.request.componentLines || []).map((cl) => (
-                        <div key={cl.id} className="grid sm:grid-cols-[1.1fr_1.4fr_1fr] gap-2 items-center">
-                          <div className="text-xs font-bold text-gray-700">{cl.qty}× {cl.component}</div>
-                          <ComboSelect className={inputCls}
-                            options={items.filter((i) => i.active).map((it) => ({ id: it.id, label: it.name, sub: LOCATION_LABEL[it.location] || it.location }))}
-                            value={procSources[cl.id]?.itemId || ''}
-                            onChange={(v) => setProcSources({ ...procSources, [cl.id]: { ...(procSources[cl.id] || {}), itemId: v } })}
-                            placeholder="— GE source (article) —" />
-                          <input className={inputCls} placeholder="Réf. unité (n° série…)" value={procSources[cl.id]?.ref || ''}
-                            onChange={(e) => setProcSources({ ...procSources, [cl.id]: { ...(procSources[cl.id] || {}), ref: e.target.value } })} />
-                        </div>
-                      ))}
+                      {(procReq.request.componentLines || []).map((cl) => {
+                        const s = procSources[cl.id] || {};
+                        const sDest = s.dest || 'mounted';
+                        return (
+                          <div key={cl.id} className="border border-amber-200/70 bg-white/70 rounded-lg p-2">
+                            <div className="text-xs font-bold text-gray-700 mb-1.5">{cl.qty}× {cl.component}</div>
+                            <div className="grid sm:grid-cols-[1.4fr_1fr] gap-2">
+                              <ComboSelect className={inputCls}
+                                options={geOptions}
+                                value={s.itemId || ''}
+                                onChange={(v) => setProcSources({ ...procSources, [cl.id]: { ...s, itemId: v } })}
+                                placeholder="— GE source (article) —" />
+                              <input className={inputCls} placeholder="Réf. unité (n° série…)" value={s.ref || ''}
+                                onChange={(e) => setProcSources({ ...procSources, [cl.id]: { ...s, ref: e.target.value } })} />
+                            </div>
+                            <div className="grid sm:grid-cols-[1.4fr_1fr] gap-2 mt-1.5">
+                              <select className={inputCls} value={sDest}
+                                onChange={(e) => setProcSources({ ...procSources, [cl.id]: { ...s, dest: e.target.value } })}>
+                                <option value="mounted">Monté sur un GE</option>
+                                <option value="stock">→ Stock Entrepôt (pièce réutilisable)</option>
+                              </select>
+                              {sDest === 'mounted' ? (
+                                <ComboSelect className={inputCls}
+                                  options={geOptions}
+                                  value={s.destItemId || ''}
+                                  onChange={(v) => setProcSources({ ...procSources, [cl.id]: { ...s, destItemId: v } })}
+                                  placeholder="— GE destinataire —" />
+                              ) : (
+                                <div className="text-[10px] text-stone-500 self-center">Entrée en stock disponible à l'Entrepôt — sortie ultérieure par BS.</div>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
                 )}
@@ -2306,7 +2359,10 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
                 className={procReq.mode === 'issue' ? 'bg-emerald-600 text-white px-4 py-2 rounded-lg hover:bg-emerald-700 font-semibold text-sm disabled:opacity-60' : 'bg-rose-600 text-white px-4 py-2 rounded-lg hover:bg-rose-700 font-semibold text-sm disabled:opacity-60'}
                 disabled={busy
                   || (procReq.mode === 'issue' && !procReq.request.signatureImage && !procReq.request.signatureName && !procSigImg && !procSigName.trim())
-                  || (procReq.mode === 'issue' && procReq.request.requestKind === 'component' && (procReq.request.componentLines || []).some((cl) => !procSources[cl.id]?.itemId))}
+                  || (procReq.mode === 'issue' && procReq.request.requestKind === 'component' && (procReq.request.componentLines || []).some((cl) => {
+                    const s = procSources[cl.id] || {};
+                    return !s.itemId || ((s.dest || 'mounted') === 'mounted' && !s.destItemId);
+                  }))}
                 onClick={() => processRequest(false)}>
                 {procReq.mode === 'issue' ? 'Émettre le bon' : 'Refuser'}
               </button>
@@ -2321,7 +2377,7 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
           <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl p-4 sm:p-5 max-h-[92vh] overflow-y-auto">
             <div className="font-bold text-base mb-1">{retMv.type === 'component' ? 'Retour de composants — ' : 'Retour matériel — '}{retMv.number}</div>
             <div className="text-xs text-gray-500 mb-3">Quantités retournées par ligne :</div>
-            {(retMv.type === 'component' ? (retMv.componentLines || []) : retMv.lines).map((l) => {
+            {(retMv.type === 'component' ? (retMv.componentLines || []).filter((l) => l.dest !== 'stock') : retMv.lines).map((l) => {
               const remaining = l.qty - (l.qtyReturned || 0);
               if (remaining <= 0) return null;
               return (
@@ -2373,34 +2429,65 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
           <div className="bg-white rounded-2xl shadow-2xl w-full max-w-4xl p-4 sm:p-5 max-h-[92vh] overflow-y-auto">
             <div className="font-bold text-base mb-1">Bon de prélèvement de composants (PC)</div>
             <div className="text-xs text-gray-500 mb-3">
-              Pièces encore bonnes prélevées sur un <b>générateur retour site</b> (en panne ou HS) pour équiper un GE en fonction.
-              Le GE source reste une unité entière — <b>aucun impact sur le stock</b>, traçabilité complète de la pièce prélevée.
+              Pièces prélevées sur un <b>GE de l'Entrepôt</b> : montées sur un autre GE (en réparation ici ou fonctionnel sur site)
+              ou rangées en stock Entrepôt comme pièces réutilisables. Le GE source reste une unité entière.
             </div>
-            <div className="hidden sm:grid grid-cols-[1.4fr_1.2fr_1.1fr_4.5rem_2rem] gap-2 mb-1 px-0.5">
-              <span className={labelCls}>GE source (article)</span>
-              <span className={labelCls}>Réf. unité (n° série…)</span>
-              <span className={labelCls}>Composant prélevé</span>
-              <span className={`${labelCls} text-center`}>Qté</span>
-              <span></span>
-            </div>
-            <div className="space-y-1.5">
+            <div className="space-y-2">
               {pcLines.map((l, i) => (
-                <div key={i} className="grid grid-cols-1 sm:grid-cols-[1.4fr_1.2fr_1.1fr_4.5rem_2rem] gap-2 items-center">
-                  <ComboSelect className={inputCls}
-                    options={items.filter((it) => it.active).map((it) => ({ id: it.id, label: it.name, sub: LOCATION_LABEL[it.location] || it.location }))}
-                    value={l.sourceItemId} onChange={(v) => setPcLines(pcLines.map((x, j) => (j === i ? { ...x, sourceItemId: v } : x)))}
-                    placeholder="— GE source —" />
-                  <input className={inputCls} placeholder="Ex. GE-MPILA-02" value={l.sourceRef}
-                    onChange={(e) => setPcLines(pcLines.map((x, j) => (j === i ? { ...x, sourceRef: e.target.value } : x)))} disabled={busy} />
-                  <input className={inputCls} placeholder="Ex. Alternateur, Carte AVR…" value={l.component}
-                    onChange={(e) => setPcLines(pcLines.map((x, j) => (j === i ? { ...x, component: e.target.value } : x)))} disabled={busy} />
-                  <input type="number" min="1" className={`${inputCls} text-center`} value={l.qty}
-                    onChange={(e) => setPcLines(pcLines.map((x, j) => (j === i ? { ...x, qty: e.target.value } : x)))} disabled={busy} />
-                  <button type="button" className="text-gray-400 hover:text-rose-500 font-bold text-lg disabled:opacity-40"
-                    onClick={() => setPcLines(pcLines.filter((_, j) => j !== i))} disabled={busy || pcLines.length <= 1}>×</button>
+                <div key={i} className="border border-gray-200 rounded-lg p-2.5 bg-gray-50/60">
+                  <div className="grid sm:grid-cols-[1.5fr_1fr_4.5rem_2rem] gap-2 items-end">
+                    <div>
+                      <label className={labelCls}>GE source *</label>
+                      <ComboSelect className={inputCls}
+                        options={geOptions}
+                        value={l.sourceItemId} onChange={(v) => setPcLines(pcLines.map((x, j) => (j === i ? { ...x, sourceItemId: v } : x)))}
+                        placeholder="— GE source —" />
+                    </div>
+                    <div>
+                      <label className={labelCls}>Réf. unité (n° série…)</label>
+                      <input className={inputCls} placeholder="Ex. GE-MPILA-02" value={l.sourceRef}
+                        onChange={(e) => setPcLines(pcLines.map((x, j) => (j === i ? { ...x, sourceRef: e.target.value } : x)))} disabled={busy} />
+                    </div>
+                    <div>
+                      <label className={`${labelCls} text-center`}>Qté</label>
+                      <input type="number" min="1" className={`${inputCls} text-center`} value={l.qty}
+                        onChange={(e) => setPcLines(pcLines.map((x, j) => (j === i ? { ...x, qty: e.target.value } : x)))} disabled={busy} />
+                    </div>
+                    <button type="button" className="text-gray-400 hover:text-rose-500 font-bold text-lg disabled:opacity-40 pb-1"
+                      onClick={() => setPcLines(pcLines.filter((_, j) => j !== i))} disabled={busy || pcLines.length <= 1}>×</button>
+                  </div>
+                  <div className="mt-2">
+                    <ItemSpecPicker taxonomy={taxonomy} items={items} onAddOption={addTaxOption} disabled={busy} inputCls={inputCls}
+                      value={l.spec} onChange={(spec) => setPcLines(pcLines.map((x, j) => (j === i ? { ...x, spec } : x)))} />
+                  </div>
+                  <div className="grid sm:grid-cols-[1.5fr_1fr] gap-2 items-end mt-2">
+                    <div>
+                      <label className={labelCls}>Destination du composant *</label>
+                      <select className={inputCls} value={l.dest} disabled={busy}
+                        onChange={(e) => setPcLines(pcLines.map((x, j) => (j === i ? { ...x, dest: e.target.value } : x)))}>
+                        <option value="mounted">Monté sur un GE</option>
+                        <option value="stock">→ Stock Entrepôt (pièce réutilisable)</option>
+                      </select>
+                    </div>
+                    {l.dest === 'mounted' ? (
+                      <div>
+                        <label className={labelCls}>GE destinataire * + réf.</label>
+                        <div className="flex gap-2">
+                          <ComboSelect className={`${inputCls} flex-1`}
+                            options={geOptions.filter((o) => String(o.id) !== String(l.sourceItemId))}
+                            value={l.destItemId} onChange={(v) => setPcLines(pcLines.map((x, j) => (j === i ? { ...x, destItemId: v } : x)))}
+                            placeholder="— GE destinataire —" />
+                          <input className={`${inputCls} w-28`} placeholder="Réf. unité" value={l.destRef}
+                            onChange={(e) => setPcLines(pcLines.map((x, j) => (j === i ? { ...x, destRef: e.target.value } : x)))} disabled={busy} />
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="text-[10px] text-stone-500 self-center pb-2">Entrée en stock disponible à l'Entrepôt — sortie ultérieure par BS.</div>
+                    )}
+                  </div>
                 </div>
               ))}
-              <button type="button" onClick={() => setPcLines([...pcLines, { ...pcBlankLine }])} disabled={busy}
+              <button type="button" onClick={() => setPcLines([...pcLines, pcBlankLine()])} disabled={busy}
                 className="text-xs font-semibold text-indigo-700 hover:text-indigo-900 disabled:opacity-40">+ Ajouter un composant</button>
             </div>
             <div className="grid sm:grid-cols-2 gap-2 mt-3">
@@ -2427,7 +2514,7 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
             </div>
             <div className="flex gap-2 mt-4 justify-end">
               <button className={btnGhost} onClick={() => setPcOpen(false)}>Fermer</button>
-              <button className={btnPrimary} disabled={busy || !pcLines.some((l) => l.sourceItemId && l.component.trim() && Number(l.qty) >= 1) || (!pcSigImg && !pcSigName.trim())} onClick={submitPc}>
+              <button className={btnPrimary} disabled={busy || !pcLines.some((l) => l.sourceItemId && specComplete(l.spec, taxonomy) && Number(l.qty) >= 1 && (l.dest === 'stock' || (l.dest === 'mounted' && l.destItemId))) || (!pcSigImg && !pcSigName.trim())} onClick={submitPc}>
                 Émettre le bon PC
               </button>
             </div>

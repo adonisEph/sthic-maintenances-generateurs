@@ -1,6 +1,6 @@
 import { ensureAdminUser, newId, isoNow } from '../../_utils/db.js';
 import { json, requireAuth, readJson, ymdToday } from '../../_utils/http.js';
-import { isHtcManager, canHtcRequest, htcZoneOk, allocHtcNumber, mapMovement, htcMovementById, htcResolveNewItem, HTC_ZONE } from '../_utils.js';
+import { isHtcManager, canHtcRequest, htcZoneOk, allocHtcNumber, mapMovement, htcMovementById, htcResolveNewItem, htcResolveComponent, HTC_ZONE } from '../_utils.js';
 
 export async function onRequestGet({ env, data, request }) {
   try {
@@ -83,17 +83,21 @@ export async function onRequestPost({ request, env, data }) {
     const body = await readJson(request);
 
     // ---- BON DE PRÉLÈVEMENT DE COMPOSANTS (PC-AAAA-NNNN) ----
-    // { type:'component', componentLines:[{sourceItemId, sourceRef, component, qty}],
-    //   movementDate?, siteId/siteName?, beneficiary?, agentName?, reason?, signatureName/Image }
-    // Aucun impact stock : le GE reste une unité, les composants ne sont pas catalogués.
+    // { type:'component', componentLines:[{sourceItemId, sourceRef, itemId?|spec?|component?, qty,
+    //   dest:'mounted'|'stock', destItemId?, destRef?}], movementDate?, siteId/siteName?, ... }
+    // Le composant est un article catalogue (spec → fiche existante ou créée à l'Entrepôt).
+    // dest 'mounted' : monté sur un GE destinataire (traçabilité documentaire).
+    // dest 'stock'   : la pièce entre en stock Entrepôt (movement_line « fonctionnel »).
     if (String(body?.type || '') === 'component') {
       const compLines = Array.isArray(body?.componentLines) ? body.componentLines : [];
       if (!compLines.length || compLines.length > 30) return json({ error: 'Ajoute 1 à 30 composants.' }, { status: 400 });
 
       const now = isoNow();
-      const srcIds = [...new Set(compLines.map((l) => String(l?.sourceItemId || '').trim()).filter(Boolean))];
-      const itemsRes = srcIds.length
-        ? await env.DB.prepare(`SELECT id, name, location FROM htc_items WHERE id IN (${srcIds.map(() => '?').join(',')})`).bind(...srcIds).all()
+      const refIds = [...new Set(compLines.flatMap((l) => [
+        String(l?.sourceItemId || '').trim(), String(l?.destItemId || '').trim()
+      ]).filter(Boolean))];
+      const itemsRes = refIds.length
+        ? await env.DB.prepare(`SELECT id, name, location FROM htc_items WHERE id IN (${refIds.map(() => '?').join(',')})`).bind(...refIds).all()
         : { results: [] };
       const itemById = new Map((itemsRes?.results || []).map((r) => [r.id, r]));
 
@@ -102,11 +106,23 @@ export async function onRequestPost({ request, env, data }) {
         const sourceItemId = String(l?.sourceItemId || '').trim();
         const it = sourceItemId ? itemById.get(sourceItemId) : null;
         if (!it) return json({ error: 'Générateur source introuvable sur une ligne.' }, { status: 400 });
-        const component = String(l?.component || '').trim();
-        if (!component || component.length > 120) return json({ error: 'Désignation du composant requise (≤120 car.).' }, { status: 400 });
+        let comp;
+        try {
+          comp = await htcResolveComponent(env, { itemId: l?.itemId, spec: l?.spec, component: l?.component, createdBy: String(data.user.id) });
+        } catch (e) { return json({ error: e.message }, { status: 400 }); }
         const qty = Math.floor(Number(l?.qty));
         if (!Number.isFinite(qty) || qty < 1 || qty > 10000) return json({ error: 'Quantité composant invalide.' }, { status: 400 });
-        clean.push({ it, component, qty, ref: String(l?.sourceRef || '').trim() });
+        const dest = ['mounted', 'stock'].includes(String(l?.dest || '')) ? String(l.dest) : 'mounted';
+        let destItem = null;
+        if (dest === 'mounted') {
+          const dId = String(l?.destItemId || '').trim();
+          destItem = dId ? itemById.get(dId) : null;
+          if (!destItem) return json({ error: `GE destinataire à préciser pour « ${comp.name} ».` }, { status: 400 });
+        }
+        if (dest === 'stock' && !comp.itemId) {
+          return json({ error: `« ${comp.name} » n'est pas catalogué — passez par le sélecteur structuré pour l'entrer en stock.` }, { status: 400 });
+        }
+        clean.push({ it, comp, qty, ref: String(l?.sourceRef || '').trim(), dest, destItem, destRef: String(l?.destRef || '').trim() });
       }
 
       const signatureName = String(body?.signatureName || '').trim();
@@ -139,13 +155,23 @@ export async function onRequestPost({ request, env, data }) {
 
       for (const c of clean) {
         await env.DB.prepare(
-          'INSERT INTO htc_component_lines (id, movement_id, component, qty, qty_returned, source_item_id, source_item_name, source_ref, created_at) VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?)'
-        ).bind(newId(), movId, c.component, c.qty, c.it.id, c.it.name, c.ref, now).run();
+          `INSERT INTO htc_component_lines (id, movement_id, component, qty, qty_returned, source_item_id, source_item_name, source_ref, created_at,
+            item_id, spec, dest, dest_item_id, dest_item_name, dest_ref)
+           VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        ).bind(newId(), movId, c.comp.name, c.qty, c.it.id, c.it.name, c.ref, now,
+          c.comp.itemId, c.comp.spec, c.dest, c.destItem?.id || '', c.destItem?.name || '', c.destRef).run();
+        if (c.dest === 'stock') {
+          await env.DB.prepare(
+            `INSERT INTO htc_movement_lines (id, movement_id, item_id, item_name, location, qty, qty_returned, item_condition)
+             VALUES (?, ?, ?, ?, 'entrepot', ?, 0, 'fonctionnel')`
+          ).bind(newId(), movId, c.comp.itemId, c.comp.name, c.qty).run();
+        }
       }
 
       const mov = await htcMovementById(env, movId);
       const cl = await env.DB.prepare('SELECT * FROM htc_component_lines WHERE movement_id = ?').bind(movId).all();
-      return json({ ok: true, movement: mapMovement(mov, [], cl?.results || []) }, { status: 201 });
+      const ml = await env.DB.prepare('SELECT * FROM htc_movement_lines WHERE movement_id = ?').bind(movId).all();
+      return json({ ok: true, movement: mapMovement(mov, ml?.results || [], cl?.results || []) }, { status: 201 });
     }
 
     const lines = Array.isArray(body?.lines) ? body.lines : [];
