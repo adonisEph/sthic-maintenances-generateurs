@@ -1384,14 +1384,14 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
   if (!open) return null;
 
   const tabs = [
-    { id: 'stock', label: 'Stock', icon: Boxes },
-    { id: 'demandes', label: `Demandes${isManager && pendingCount ? ` (${pendingCount})` : ''}`, icon: ClipboardList },
+    { id: 'stock', label: 'Stock', icon: Boxes, group: 'ops' },
+    { id: 'demandes', label: 'Demandes', badge: isManager ? pendingCount : 0, icon: ClipboardList, group: 'ops' },
     ...(isManager ? [
-      { id: 'bons', label: 'Bons', icon: FileText },
-      { id: 'articles', label: 'Articles', icon: Package },
-      { id: 'taxonomie', label: 'Taxonomie', icon: Tags }
+      { id: 'bons', label: 'Bons', icon: FileText, group: 'ops' },
+      { id: 'articles', label: 'Articles', icon: Package, group: 'admin' },
+      { id: 'taxonomie', label: 'Taxonomie', icon: Tags, group: 'admin' }
     ] : []),
-    { id: 'export', label: 'Export', icon: FileSpreadsheet }
+    { id: 'export', label: 'Export', icon: FileSpreadsheet, group: isManager ? 'admin' : 'ops' }
   ];
 
   const inputCls = 'border border-gray-300 rounded-lg px-3 py-2 text-sm w-full';
@@ -1399,9 +1399,23 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
   const btnPrimary = 'bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 font-semibold text-sm disabled:opacity-60 inline-flex items-center gap-2';
   const btnGhost = 'border border-gray-300 px-3 py-2 rounded-lg hover:bg-gray-50 font-semibold text-sm disabled:opacity-60 inline-flex items-center gap-2';
 
+  const renderNavItem = (t) => {
+    const Icon = t.icon;
+    const active = tab === t.id;
+    return (
+      <button key={t.id} onClick={() => setTab(t.id)}
+        className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-semibold transition-colors ${
+          active ? 'bg-indigo-600 text-white shadow-sm' : 'text-gray-600 hover:bg-gray-200/70 hover:text-gray-900'}`}>
+        <Icon size={16} className="shrink-0" />
+        <span className="flex-1 text-left truncate">{t.label}</span>
+        {t.badge > 0 && <span className={`text-[10px] font-extrabold rounded-full px-1.5 py-0.5 ${active ? 'bg-white/25' : 'bg-amber-500'} text-white`}>{t.badge}</span>}
+      </button>
+    );
+  };
+
   return (
-    <div className="fixed inset-0 bg-indigo-900/35 flex items-center justify-center z-50 p-0 sm:p-4">
-      <div className="bg-white w-full h-full sm:h-auto sm:max-h-[96vh] sm:max-w-6xl lg:max-w-7xl 2xl:max-w-[92rem] sm:rounded-2xl shadow-2xl flex flex-col overflow-hidden">
+    <div className="fixed inset-0 bg-indigo-900/35 flex items-center justify-center z-50 p-0 sm:p-3">
+      <div className="bg-white w-full h-full sm:rounded-2xl shadow-2xl flex flex-col overflow-hidden">
         {/* En-tête */}
         <div className="flex items-center gap-3 px-5 py-4 border-b bg-gradient-to-r from-indigo-600 via-sky-600 to-indigo-800 text-white">
           <Warehouse size={20} />
@@ -1415,25 +1429,80 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
           <button onClick={onClose} className="hover:bg-white/10 p-1.5 rounded"><X size={18} /></button>
         </div>
 
-        {/* Onglets — segmented control (aucune superposition fragile) */}
-        <div className="bg-gray-50 border-b border-gray-200 px-3 py-2">
-          <div className="flex gap-1 bg-gray-200/70 rounded-xl p-1 w-fit max-w-full overflow-x-auto">
-            {tabs.map((t) => {
-              const Icon = t.icon;
-              const active = tab === t.id;
-              return (
-                <button key={t.id} onClick={() => setTab(t.id)}
-                  className={`flex items-center gap-2 px-4 py-2 text-sm font-semibold whitespace-nowrap rounded-lg transition-colors ${
-                    active ? 'bg-white shadow-sm text-indigo-700' : 'text-gray-500 hover:text-gray-800'
-                  }`}>
-                  <Icon size={15} /> {t.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
+        {/* Corps : menu latéral + contenu */}
+        <div className="flex-1 flex min-h-0">
+          {/* ===== Navigation latérale (desktop) ===== */}
+          <aside className="hidden sm:flex w-52 lg:w-60 shrink-0 flex-col border-r border-gray-200 bg-gray-50/70">
+            <nav className="flex-1 overflow-y-auto px-2.5 py-3">
+              <div className="px-2 pb-1.5 text-[10px] font-bold uppercase tracking-wider text-gray-400">Opérations</div>
+              {tabs.filter((t) => t.group === 'ops').map((t) => (
+                <div key={t.id}>
+                  {renderNavItem(t)}
+                  {t.id === 'stock' && (
+                    <div className="ml-5 mt-0.5 mb-1 space-y-0.5 border-l-2 border-gray-200 pl-2">
+                      {[['all', 'Tous'], ['entrepot', 'Entrepôt'], ['magasin', 'Magasin (Buffer)']].map(([loc, lbl]) => (
+                        <button key={loc} onClick={() => { setTab('stock'); setStockLoc(loc); }}
+                          className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md text-xs font-semibold transition-colors ${
+                            tab === 'stock' && stockLoc === loc ? 'bg-indigo-100 text-indigo-800' : 'text-gray-500 hover:bg-gray-200/60 hover:text-gray-800'}`}>
+                          {lbl}
+                          <span className="text-[10px] opacity-70">({itemsByLoc[loc]?.length ?? 0})</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ))}
+              {tabs.some((t) => t.group === 'admin') && (
+                <>
+                  <div className="px-2 pt-3 pb-1.5 text-[10px] font-bold uppercase tracking-wider text-gray-400">Administration</div>
+                  {tabs.filter((t) => t.group === 'admin').map((t) => renderNavItem(t))}
+                </>
+              )}
+            </nav>
+            {isManager && (
+              <div className="border-t border-gray-200 p-2.5">
+                <div className="px-1 pb-1.5 text-[10px] font-bold uppercase tracking-wider text-gray-400">Actions rapides</div>
+                <div className="space-y-1">
+                  <button onClick={() => setEntryOpen(true)} disabled={busy}
+                    className="w-full inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-indigo-600 text-white text-[13px] font-semibold hover:bg-indigo-700 disabled:opacity-60">
+                    <Plus size={14} /> Bon d'entrée
+                  </button>
+                  <button onClick={() => setRecOpen(true)} disabled={busy}
+                    className="w-full inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-sky-700 text-white text-[13px] font-semibold hover:bg-sky-800 disabled:opacity-60">
+                    <RotateCcw size={14} /> Récupération site
+                  </button>
+                  <button onClick={() => setPcOpen(true)} disabled={busy}
+                    className="w-full inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-amber-600 text-white text-[13px] font-semibold hover:bg-amber-700 disabled:opacity-60">
+                    <Wrench size={14} /> Prélèvement composant
+                  </button>
+                  <button onClick={() => { setTab('demandes'); setFormOpen(true); }}
+                    className="w-full inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-gray-300 text-[13px] font-semibold text-gray-600 hover:bg-gray-100">
+                    <ClipboardList size={14} /> Nouvelle demande
+                  </button>
+                </div>
+              </div>
+            )}
+          </aside>
 
-        <div className="flex-1 overflow-y-auto p-4">
+          <div className="flex-1 flex flex-col min-w-0">
+            {/* ===== Navigation mobile — pastilles horizontales ===== */}
+            <div className="sm:hidden border-b border-gray-200 bg-gray-50 px-2 py-1.5 overflow-x-auto">
+              <div className="flex gap-1 w-max">
+                {tabs.map((t) => {
+                  const Icon = t.icon;
+                  const active = tab === t.id;
+                  return (
+                    <button key={t.id} onClick={() => setTab(t.id)}
+                      className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold whitespace-nowrap rounded-lg ${
+                        active ? 'bg-indigo-600 text-white shadow-sm' : 'bg-gray-200/70 text-gray-500'}`}>
+                      <Icon size={13} /> {t.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-4">
 
           {/* ============ STOCK / TABLEAU DE BORD HTC ============ */}
           {tab === 'stock' && (
@@ -1486,26 +1555,23 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
                   <span className="ml-auto">{dash.articles} article(s) au catalogue</span>
                 </div>
               )}
-              <div className="flex flex-wrap items-center gap-2 mb-4">
+              {/* Lieu — mobile uniquement ; sur desktop via le sous-menu « Stock » de la barre latérale */}
+              <div className="flex gap-1.5 sm:hidden mb-3 overflow-x-auto">
                 {[['all', Boxes], ['entrepot', Warehouse], ['magasin', Store]].map(([loc, Icon]) => (
                   <button key={loc} onClick={() => setStockLoc(loc)}
-                    className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold border ${
-                      stockLoc === loc ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-gray-600 border-gray-300 hover:bg-gray-50'
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border whitespace-nowrap ${
+                      stockLoc === loc ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-gray-600 border-gray-300'
                     }`}>
-                    <Icon size={15} />
-                    {loc === 'all' ? 'Tous' : LOCATION_LABEL[loc]}
-                    <span className="text-xs opacity-75">({itemsByLoc[loc].length})</span>
+                    <Icon size={13} />
+                    {loc === 'all' ? 'Tous' : LOCATION_LABEL[loc]} ({itemsByLoc[loc].length})
                   </button>
                 ))}
-                {dash.stockRetourSite > 0 && (
-                  <span className="self-center text-[11px] font-semibold text-stone-500" title="Zone de quarantaine à l'intérieur de l'Entrepôt — visible dans l'onglet Entrepôt">
-                    dont {dash.stockRetourSite} en zone Retour Site (Entrepôt)
-                  </span>
-                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-2 mb-4">
                 <div className="relative self-center">
                   <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
                   <input
-                    className="border border-gray-300 rounded-lg pl-8 pr-7 py-2 text-sm w-44 sm:w-56"
+                    className="border border-gray-300 rounded-lg pl-8 pr-7 py-2 text-sm w-44 sm:w-64"
                     placeholder="Rechercher un article…"
                     value={stockQ} onChange={(e) => setStockQ(e.target.value)}
                   />
@@ -1520,6 +1586,11 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
                     <button type="button" className="text-rose-400 hover:text-rose-800" onClick={() => setStockFilter('all')}>×</button>
                   </span>
                 )}
+                {dash.stockRetourSite > 0 && (
+                  <span className="self-center text-[11px] font-semibold text-stone-500" title="Zone de quarantaine à l'intérieur de l'Entrepôt — visible dans l'entrée « Entrepôt » du menu latéral">
+                    dont {dash.stockRetourSite} en zone Retour Site (Entrepôt)
+                  </span>
+                )}
                 <div className="inline-flex rounded-lg border border-gray-300 overflow-hidden self-center" title="Mode d'affichage">
                   <button onClick={() => setStockView('cards')} title="Vue cartes"
                     className={`px-2.5 py-2 ${stockView === 'cards' ? 'bg-indigo-600 text-white' : 'bg-white text-gray-500 hover:bg-gray-50'}`}>
@@ -1531,17 +1602,17 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
                   </button>
                 </div>
                 {isManager && (
-                  <div className="w-full sm:w-auto sm:ml-auto flex flex-wrap gap-2">
-                    <button onClick={() => { setImportOpen(true); setImportResult(null); }} className="flex-1 sm:flex-none justify-center border border-indigo-300 text-indigo-700 px-3 py-2 rounded-lg hover:bg-indigo-50 font-semibold text-sm disabled:opacity-60 inline-flex items-center gap-2">
-                      <Upload size={15} /> Import &amp; collage
+                  <div className="grid grid-cols-2 gap-2 w-full sm:hidden">
+                    <button onClick={() => { setImportOpen(true); setImportResult(null); }} className="justify-center border border-indigo-300 text-indigo-700 px-3 py-2 rounded-lg hover:bg-indigo-50 font-semibold text-sm disabled:opacity-60 inline-flex items-center gap-2">
+                      <Upload size={15} /> Import
                     </button>
-                    <button onClick={() => setRecOpen(true)} className="flex-1 sm:flex-none justify-center bg-sky-700 text-white px-4 py-2 rounded-lg hover:bg-sky-800 font-semibold text-sm disabled:opacity-60 inline-flex items-center gap-2">
-                      <RotateCcw size={15} /> Bon de récupération
+                    <button onClick={() => setRecOpen(true)} className="justify-center bg-sky-700 text-white px-3 py-2 rounded-lg hover:bg-sky-800 font-semibold text-sm disabled:opacity-60 inline-flex items-center gap-2">
+                      <RotateCcw size={15} /> Récupération
                     </button>
-                    <button onClick={() => setPcOpen(true)} className="flex-1 sm:flex-none justify-center bg-amber-600 text-white px-4 py-2 rounded-lg hover:bg-amber-700 font-semibold text-sm disabled:opacity-60 inline-flex items-center gap-2">
-                      <Wrench size={15} /> Prélèvement composant
+                    <button onClick={() => setPcOpen(true)} className="justify-center bg-amber-600 text-white px-3 py-2 rounded-lg hover:bg-amber-700 font-semibold text-sm disabled:opacity-60 inline-flex items-center gap-2">
+                      <Wrench size={15} /> Prélèvement
                     </button>
-                    <button onClick={() => setEntryOpen(true)} className={`${btnPrimary} flex-1 sm:flex-none justify-center`}>
+                    <button onClick={() => setEntryOpen(true)} className={`${btnPrimary} justify-center`}>
                       <Plus size={15} /> Bon d'entrée
                     </button>
                   </div>
@@ -1910,26 +1981,41 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
           {/* ============ BONS ============ */}
           {tab === 'bons' && isManager && (
             <div>
-              <div className="flex flex-wrap gap-2 mb-3 items-center">
-                <div className="flex border border-gray-300 rounded-lg overflow-x-auto max-w-full">
-                  {[['all', 'Tous'], ['dehors', 'Dehors'], ['exit', 'Sorties'], ['entry', 'Entrées'], ['return', 'Retours'], ['recovery', 'Récup.'], ['reinstatement', 'Réintég.'], ['client_return', 'Remises'], ['dotation', 'Dotations'], ['component', 'Prélèv.'], ['component_return', 'Retours prélèv.']].map(([v, l]) => (
-                    <button key={v} onClick={() => setMvType(v)}
-                      className={`px-3 py-1.5 text-xs font-semibold ${mvType === v ? 'bg-indigo-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`}>
-                      {l}
-                    </button>
-                  ))}
+              <div className="text-sm font-semibold text-gray-700 mb-3">Bons du magasin</div>
+              <div className="mb-3 space-y-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[10px] font-bold uppercase tracking-wide text-gray-400 w-10 shrink-0">Vue</span>
+                  <div className="inline-flex border border-gray-300 rounded-lg overflow-hidden">
+                    {[['all', 'Tous'], ['dehors', 'Dehors']].map(([v, l], i) => (
+                      <button key={v} onClick={() => setMvType(v)}
+                        className={`px-3 py-1.5 text-xs font-semibold ${i ? 'border-l border-gray-300' : ''} ${mvType === v ? 'bg-indigo-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`}>
+                        {l}
+                      </button>
+                    ))}
+                  </div>
+                  <select className="border border-gray-300 rounded-lg px-2 py-1.5 text-xs" value={mvLoc} onChange={(e) => setMvLoc(e.target.value)}>
+                    <option value="all">Tous lieux</option>
+                    <option value="entrepot">Entrepôt</option>
+                    <option value="magasin">Magasin</option>
+                  </select>
+                  <input type="date" className="border border-gray-300 rounded-lg px-2 py-1.5 text-xs" value={mvFrom} onChange={(e) => setMvFrom(e.target.value)} />
+                  <input type="date" className="border border-gray-300 rounded-lg px-2 py-1.5 text-xs" value={mvTo} onChange={(e) => setMvTo(e.target.value)} />
+                  <div className="relative flex-1 min-w-[140px]">
+                    <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
+                    <input className="border border-gray-300 rounded-lg pl-8 pr-2 py-1.5 text-xs w-full" placeholder="N°, demandeur, site…"
+                      value={mvQ} onChange={(e) => setMvQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && loadMovements()} />
+                  </div>
                 </div>
-                <select className="border border-gray-300 rounded-lg px-2 py-1.5 text-xs" value={mvLoc} onChange={(e) => setMvLoc(e.target.value)}>
-                  <option value="all">Tous lieux</option>
-                  <option value="entrepot">Entrepôt</option>
-                  <option value="magasin">Magasin</option>
-                </select>
-                <input type="date" className="border border-gray-300 rounded-lg px-2 py-1.5 text-xs" value={mvFrom} onChange={(e) => setMvFrom(e.target.value)} />
-                <input type="date" className="border border-gray-300 rounded-lg px-2 py-1.5 text-xs" value={mvTo} onChange={(e) => setMvTo(e.target.value)} />
-                <div className="relative flex-1 min-w-[140px]">
-                  <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
-                  <input className="border border-gray-300 rounded-lg pl-8 pr-2 py-1.5 text-xs w-full" placeholder="N°, demandeur, site…"
-                    value={mvQ} onChange={(e) => setMvQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && loadMovements()} />
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[10px] font-bold uppercase tracking-wide text-gray-400 w-10 shrink-0">Type</span>
+                  <div className="flex border border-gray-300 rounded-lg overflow-x-auto max-w-full">
+                    {[['exit', 'Sorties'], ['entry', 'Entrées'], ['return', 'Retours'], ['recovery', 'Récup.'], ['reinstatement', 'Réintég.'], ['client_return', 'Remises'], ['dotation', 'Dotations'], ['component', 'Prélèv.'], ['component_return', 'Retours prélèv.']].map(([v, l], i) => (
+                      <button key={v} onClick={() => setMvType(v)}
+                        className={`px-3 py-1.5 text-xs font-semibold whitespace-nowrap ${i ? 'border-l border-gray-300' : ''} ${mvType === v ? 'bg-indigo-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`}>
+                        {l}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
 
@@ -2230,8 +2316,19 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
                   </button>
                 </div>
               </div>
+              {isManager && (
+                <div className="border border-gray-200 rounded-xl p-4 bg-gray-50/60 mt-3">
+                  <div className="font-bold text-sm text-gray-700 mb-1">Import &amp; collage</div>
+                  <div className="text-xs text-gray-500 mb-3">Import initial du catalogue ou réception en masse — fichier ou collage, une ligne par article.</div>
+                  <button className={btnGhost} onClick={() => { setImportOpen(true); setImportResult(null); }}>
+                    <Upload size={15} /> Ouvrir l'import
+                  </button>
+                </div>
+              )}
             </div>
           )}
+            </div>
+          </div>
         </div>
       </div>
 
