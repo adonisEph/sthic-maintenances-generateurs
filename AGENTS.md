@@ -31,6 +31,13 @@ Deux univers de stock à sens unique (techniquement 2 lieux physiques : `magasin
 - **Conséquence clé** : le lieu suffit à distinguer neuf/occasion — Magasin = neuf par construction, Entrepôt = seconde main. Pas de seau condition neuf/occasion dans les compteurs.
 - **UI** : l'onglet « Entrepôt » affiche **tout** le contenu physique (stock dispo + quarantaine badgée « Retour Site » avec actions Réintégrer/Remise) ; il n'y a **pas** d'onglet Retour Site — la zone est une vue/badge dans l'Entrepôt.
 
+## Catalogue — taxonomie (Catégorie > Sous-catégorie > Champs > Options)
+
+- Tables : `htc_tax_categories`, `htc_tax_subcategories`, `htc_tax_fields` (flag `free` = saisie libre), `htc_tax_options`. Migration `0040_htc_taxonomy.sql` + seed depuis `docs/htc-taxonomy.json` (source de la structure initiale — la base fait foi ensuite).
+- Désignation article **générée** = `label sous-catégorie + valeurs des champs` (ordre des champs). `htc_items.subcategory_id` + `attrs` (JSON fieldId→valeur) ; `unit` héritée de la sous-catégorie. Anti-doublon par nom généré.
+- `GET/POST /api/htc/taxonomy` : `add_option` ouvert à tous les utilisateurs du module (« + Ajouter » dans les selects) ; `add_category/subcategory/field`, `rename`, `toggle` réservés au magasinier/admin. `?all=1` inclut les inactifs (manager).
+- `htcResolveNewItem(env, ni)` dans `_utils.js` résout `{subcategoryId, attrs}` ou `name` libre → utilisé par items POST, entrées, récupérations.
+
 Règles implémentées :
 
 - Anti-doublon strict **par désignation seule** sur les 4 flux de création d'articles (entrée BE, récupération RC, création manuelle, import en masse) — une désignation = une seule fiche catalogue, le lieu physique vit sur les lignes de bons.

@@ -196,6 +196,8 @@ export function mapItem(r, stockMap, stockLocMap = null) {
     entrepot: Number(locCell?.entrepot || 0),
     magasin: Number(locCell?.magasin || 0)
   };
+  let attrs = {};
+  try { attrs = JSON.parse(r.attrs || '{}') || {}; } catch { attrs = {}; }
   return {
     id: r.id,
     name: r.name,
@@ -204,6 +206,9 @@ export function mapItem(r, stockMap, stockLocMap = null) {
     unit: r.unit || 'pièce',
     notes: r.notes || '',
     active: Number(r.active) === 1,
+    subcategoryId: r.subcategory_id || '',
+    subcategoryLabel: r.subcategory_label || '',
+    attrs,
     stock: cell ? Number(cell.stock || 0) : (stockMap ? 0 : null),
     stockByLocation,
     stockEntrepot: stockByLocation.entrepot,
@@ -308,4 +313,77 @@ export function mapMovement(r, lines, compLines) {
       sourceRef: l.source_ref || ''
     }))
   };
+}
+
+// ===== Taxonomie catalogue : catégorie > sous-catégorie > champs > options =====
+// La désignation d'un article est générée : label de la sous-catégorie + valeurs
+// des champs dans l'ordre — ex. « Batterie Back-up Northstar 12V 100AH ».
+
+export async function htcTaxonomyTree(env, { includeInactive = false } = {}) {
+  const where = includeInactive ? '' : 'WHERE active = 1';
+  const [cats, subs, fields, opts] = await Promise.all([
+    env.DB.prepare(`SELECT * FROM htc_tax_categories ${where} ORDER BY sort, label`).all(),
+    env.DB.prepare(`SELECT * FROM htc_tax_subcategories ${where} ORDER BY sort, label`).all(),
+    env.DB.prepare(`SELECT * FROM htc_tax_fields ${where} ORDER BY sort, label`).all(),
+    env.DB.prepare(`SELECT * FROM htc_tax_options ${where} ORDER BY sort, value`).all()
+  ]);
+  const optsByField = {};
+  for (const o of opts?.results || []) {
+    (optsByField[o.field_id] = optsByField[o.field_id] || []).push({ id: o.id, value: o.value, active: Number(o.active) === 1 });
+  }
+  const fieldsBySub = {};
+  for (const f of fields?.results || []) {
+    (fieldsBySub[f.subcategory_id] = fieldsBySub[f.subcategory_id] || [])
+      .push({ id: f.id, label: f.label, free: Number(f.free) === 1, active: Number(f.active) === 1, options: optsByField[f.id] || [] });
+  }
+  const subsByCat = {};
+  for (const s of subs?.results || []) {
+    (subsByCat[s.category_id] = subsByCat[s.category_id] || [])
+      .push({ id: s.id, label: s.label, unit: s.unit || 'pièce', active: Number(s.active) === 1, fields: fieldsBySub[s.id] || [] });
+  }
+  return (cats?.results || []).map((c) => ({ id: c.id, label: c.label, active: Number(c.active) === 1, subcategories: subsByCat[c.id] || [] }));
+}
+
+const htcNorm = (v) => String(v || '').replace(/\s+/g, ' ').trim();
+
+// Résout un « nouvel article » déclaré dans un flux (entrée, récupération,
+// création manuelle) vers une fiche catalogue — structurée (subcategoryId +
+// attrs) ou libre (name). Retourne { name, category, unit, subcategoryId,
+// attrs, existed } ; ne crée rien : l'appelant insère si !existed.
+export async function htcResolveNewItem(env, ni = {}) {
+  const subcategoryId = String(ni.subcategoryId || '').trim();
+  let name = '';
+  let unit = htcNorm(ni.unit) || 'pièce';
+  let category = htcNorm(ni.category) || 'other';
+  let attrs = {};
+
+  if (subcategoryId) {
+    const sub = await env.DB.prepare(
+      `SELECT s.id, s.label, s.unit, c.label AS cat_label
+       FROM htc_tax_subcategories s JOIN htc_tax_categories c ON c.id = s.category_id
+       WHERE s.id = ? AND s.active = 1`
+    ).bind(subcategoryId).first();
+    if (!sub) throw new Error('Sous-catégorie introuvable ou désactivée.');
+    const fields = await env.DB.prepare(
+      'SELECT id, label, free FROM htc_tax_fields WHERE subcategory_id = ? AND active = 1 ORDER BY sort'
+    ).bind(subcategoryId).all();
+    const src = ni.attrs && typeof ni.attrs === 'object' ? ni.attrs : {};
+    const parts = [];
+    for (const f of fields?.results || []) {
+      const v = htcNorm(src[f.id]);
+      if (!v) continue;
+      attrs[f.id] = v;
+      parts.push(v);
+    }
+    name = [sub.label, ...parts].join(' ');
+    unit = sub.unit || 'pièce';
+    category = sub.cat_label || 'other';
+  } else {
+    name = htcNorm(ni.name);
+  }
+  if (!name) throw new Error('Désignation requise pour un nouvel article.');
+
+  const item = await env.DB.prepare('SELECT * FROM htc_items WHERE LOWER(TRIM(name)) = LOWER(?) ORDER BY created_at LIMIT 1').bind(name).first();
+  if (item) return { name, category, unit, subcategoryId, attrs, existed: true, item };
+  return { name, category, unit, subcategoryId, attrs, existed: false };
 }

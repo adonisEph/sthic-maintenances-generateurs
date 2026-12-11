@@ -1,6 +1,6 @@
 import { ensureAdminUser, newId, isoNow } from '../../_utils/db.js';
 import { json, requireAuth, readJson } from '../../_utils/http.js';
-import { isHtcManager, canHtcRequest, htcZoneOk, htcStockMap, htcStockLocationMap, mapItem } from '../_utils.js';
+import { isHtcManager, canHtcRequest, htcZoneOk, htcStockMap, htcStockLocationMap, mapItem, htcResolveNewItem } from '../_utils.js';
 
 export async function onRequestGet({ env, data, request }) {
   try {
@@ -36,29 +36,29 @@ export async function onRequestPost({ request, env, data }) {
     if (!htcZoneOk(data)) return json({ error: 'Zone non couverte.' }, { status: 403 });
 
     const body = await readJson(request);
-    const name = String(body?.name || '').trim();
     const location = String(body?.location || '').trim();
-    if (!name) return json({ error: 'Désignation requise.' }, { status: 400 });
     if (!['entrepot', 'magasin'].includes(location)) return json({ error: 'Lieu invalide (entrepot|magasin).' }, { status: 400 });
 
-    // Un même matériel = une seule fiche catalogue : le stock par lieu physique
-    // est porté par les lignes de bons, pas par des fiches en double.
-    const dup = await env.DB.prepare('SELECT id FROM htc_items WHERE LOWER(TRIM(name)) = LOWER(?) LIMIT 1').bind(name).first();
-    if (dup) {
+    // Désignation structurée (sous-catégorie + attributs) ou libre — dans tous
+    // les cas une seule fiche par désignation : le stock par lieu physique est
+    // porté par les lignes de bons, pas par des fiches en double.
+    let resolved;
+    try { resolved = await htcResolveNewItem(env, body); }
+    catch (e) { return json({ error: e.message }, { status: 400 }); }
+    const { name, category, unit, subcategoryId, attrs, existed } = resolved;
+    if (existed) {
       return json({ error: `« ${name} » existe déjà au catalogue — inutile de créer un doublon : les entrées en Entrepôt/Magasin se font par les bons, le stock par lieu suit.` }, { status: 409 });
     }
 
     const id = newId();
     const now = isoNow();
     await env.DB.prepare(
-      'INSERT INTO htc_items (id, name, category, location, unit, notes, active, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?)'
+      'INSERT INTO htc_items (id, name, category, location, unit, notes, active, created_by, created_at, updated_at, subcategory_id, attrs) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?)'
     ).bind(
-      id, name,
-      String(body?.category || 'other').trim() || 'other',
-      location,
-      String(body?.unit || 'pièce').trim() || 'pièce',
+      id, name, category, location, unit,
       String(body?.notes || '').trim(),
-      data.user.id, now, now
+      data.user.id, now, now,
+      subcategoryId, JSON.stringify(attrs)
     ).run();
 
     const row = await env.DB.prepare('SELECT * FROM htc_items WHERE id = ?').bind(id).first();

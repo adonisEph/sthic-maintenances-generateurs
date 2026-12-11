@@ -1,6 +1,6 @@
 import { ensureAdminUser, newId, isoNow } from '../_utils/db.js';
 import { json, requireAuth, readJson, ymdToday } from '../_utils/http.js';
-import { isHtcManager, htcZoneOk, allocHtcNumber, mapMovement, htcMovementById, HTC_CONDITIONS } from './_utils.js';
+import { isHtcManager, htcZoneOk, allocHtcNumber, mapMovement, htcMovementById, htcResolveNewItem, HTC_CONDITIONS } from './_utils.js';
 
 // POST /api/htc/recoveries — BON DE RÉCUPÉRATION (RC-AAAA-NNNN)
 // Matériel ramené d'un site qui n'a JAMAIS transité par le stock STHIC
@@ -57,24 +57,23 @@ export async function onRequestPost({ request, env, data }) {
         // Anti-doublon STRICT : la désignation identifie le matériel — une seule
         // fiche catalogue quel que soit le lieu, le stock physique vit sur les lignes.
         const ni = l?.newItem || {};
-        const name = String(ni.name || '').trim();
         const location = String(ni.location || '').trim();
-        if (!name) return json({ error: 'Désignation requise pour un nouvel article.' }, { status: 400 });
         if (!['entrepot', 'magasin'].includes(location)) return json({ error: 'Lieu invalide pour un nouvel article.' }, { status: 400 });
-        item = await env.DB.prepare('SELECT * FROM htc_items WHERE LOWER(TRIM(name)) = LOWER(?) ORDER BY created_at LIMIT 1').bind(name).first();
+        let resolved;
+        try { resolved = await htcResolveNewItem(env, ni); }
+        catch (e) { return json({ error: e.message }, { status: 400 }); }
+        item = resolved.existed ? resolved.item : null;
         if (!item) {
           const nid = newId();
           await env.DB.prepare(
-            'INSERT INTO htc_items (id, name, category, location, unit, notes, active, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?)'
+            'INSERT INTO htc_items (id, name, category, location, unit, notes, active, created_by, created_at, updated_at, subcategory_id, attrs) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?)'
           ).bind(
-            nid, name,
-            String(ni.category || 'other').trim() || 'other',
-            location,
-            String(ni.unit || 'pièce').trim() || 'pièce',
+            nid, resolved.name, resolved.category, location, resolved.unit,
             String(ni.notes || '').trim(),
-            String(data.user.id), now, now
+            String(data.user.id), now, now,
+            resolved.subcategoryId, JSON.stringify(resolved.attrs)
           ).run();
-          item = { id: nid, name, location, unit: String(ni.unit || 'pièce') };
+          item = { id: nid, name: resolved.name, location, unit: resolved.unit };
         }
       }
       // Règle métier : tout retour de site rejoint l'Entrepôt (univers seconde

@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   X, Package, ClipboardList, FileText, Boxes, Plus, Trash2, Check, Ban,
   Printer, RotateCcw, RefreshCw, AlertTriangle, Search, Warehouse, Store, Upload, Download,
-  LayoutGrid, List, ChevronDown, FileSpreadsheet, Wrench
+  LayoutGrid, List, ChevronDown, FileSpreadsheet, Wrench, Tags
 } from 'lucide-react';
 import SignaturePad from './SignaturePad';
 import { toastAlert as alert } from '../../utils/feedback';
@@ -301,8 +301,8 @@ const LinesEditor = ({ items, lines, setLines, disabled }) => {
 };
 
 // ---------- Lignes bon de récupération (article existant OU à la volée + condition) ----------
-const RecoveryLinesEditor = ({ items, lines, setLines, disabled, inputCls, initial = false }) => {
-  const blank = { mode: 'existing', itemId: '', qty: 1, condition: 'fonctionnel', location: 'entrepot', newName: '', newLocation: 'entrepot' };
+const RecoveryLinesEditor = ({ items, lines, setLines, disabled, inputCls, initial = false, taxonomy, onAddOption }) => {
+  const blank = { mode: 'existing', itemId: '', qty: 1, condition: 'fonctionnel', location: 'entrepot', spec: { catId: '', subId: '', attrs: {} }, newLocation: 'entrepot' };
   const addLine = () => setLines([...lines, { ...blank }]);
   const setLine = (i, patch) => setLines(lines.map((l, idx) => (idx === i ? { ...l, ...patch } : l)));
   const rmLine = (i) => setLines(lines.filter((_, idx) => idx !== i));
@@ -324,19 +324,19 @@ const RecoveryLinesEditor = ({ items, lines, setLines, disabled, inputCls, initi
             </button>
           </div>
           {l.mode === 'new' ? (
-            <div className="grid sm:grid-cols-[1fr_9.5rem] gap-2 mb-2">
-              <div>
-                <label className={sub}>Désignation *</label>
-                <input className={inputCls} placeholder="Ex. Radiateur 30 KVA Yanmar" value={l.newName} disabled={disabled} onChange={(e) => setLine(i, { newName: e.target.value })} />
-              </div>
-              <div>
-                <label className={sub}>Lieu</label>
-                <select className={inputCls} value={!initial || l.condition !== 'fonctionnel' ? 'entrepot' : l.newLocation}
-                  disabled={disabled || !initial || l.condition !== 'fonctionnel'}
-                  onChange={(e) => setLine(i, { newLocation: e.target.value })}>
-                  <option value="entrepot">Entrepôt</option>
-                  <option value="magasin">Magasin (Buffer)</option>
-                </select>
+            <div className="mb-2">
+              <ItemSpecPicker taxonomy={taxonomy} items={items} onAddOption={onAddOption} disabled={disabled} inputCls={inputCls}
+                value={l.spec} onChange={(v) => setLine(i, { spec: v })} />
+              <div className="grid sm:grid-cols-[9.5rem_1fr] gap-2 mt-2">
+                <div>
+                  <label className={sub}>Lieu</label>
+                  <select className={inputCls} value={!initial || l.condition !== 'fonctionnel' ? 'entrepot' : l.newLocation}
+                    disabled={disabled || !initial || l.condition !== 'fonctionnel'}
+                    onChange={(e) => setLine(i, { newLocation: e.target.value })}>
+                    <option value="entrepot">Entrepôt</option>
+                    <option value="magasin">Magasin (Buffer)</option>
+                  </select>
+                </div>
               </div>
             </div>
           ) : (
@@ -388,8 +388,8 @@ const RecoveryLinesEditor = ({ items, lines, setLines, disabled, inputCls, initi
 };
 
 // ---------- Lignes bon d'entrée (article existant OU créé à la volée dans le bon) ----------
-const EntryLinesEditor = ({ items, lines, setLines, disabled, inputCls }) => {
-  const blank = { mode: 'existing', itemId: '', qty: 1, location: 'magasin', newName: '', newLocation: 'magasin' };
+const EntryLinesEditor = ({ items, lines, setLines, disabled, inputCls, taxonomy, onAddOption }) => {
+  const blank = { mode: 'existing', itemId: '', qty: 1, location: 'magasin', spec: { catId: '', subId: '', attrs: {} }, newLocation: 'magasin' };
   const addLine = () => setLines([...lines, { ...blank }]);
   const setLine = (i, patch) => setLines(lines.map((l, idx) => (idx === i ? { ...l, ...patch } : l)));
   const rmLine = (i) => setLines(lines.filter((_, idx) => idx !== i));
@@ -411,24 +411,23 @@ const EntryLinesEditor = ({ items, lines, setLines, disabled, inputCls }) => {
             </button>
           </div>
           {l.mode === 'new' ? (
-            <div className="grid sm:grid-cols-[1fr_9.5rem_6rem] gap-2">
-              <div>
-                <label className={sub}>Désignation *</label>
-                <input className={inputCls} placeholder="Ex. Module Delta GM" value={l.newName} disabled={disabled}
-                  onChange={(e) => setLine(i, { newName: e.target.value })} />
-              </div>
-              <div>
-                <label className={sub}>Lieu d'entrée</label>
-                <select className={inputCls} value={l.newLocation} disabled={disabled} onChange={(e) => setLine(i, { newLocation: e.target.value })}>
-                  <option value="magasin">Magasin (Buffer)</option>
-                  <option value="entrepot">Entrepôt</option>
-                </select>
-                <div className="text-[10px] text-gray-400 mt-0.5">Entrepôt = exception matériel volumineux</div>
-              </div>
-              <div>
-                <label className={sub}>Quantité</label>
-                <input type="number" min="1" max="10000" className={`${inputCls} text-center`} value={l.qty} disabled={disabled}
-                  onChange={(e) => setLine(i, { qty: e.target.value })} />
+            <div>
+              <ItemSpecPicker taxonomy={taxonomy} items={items} onAddOption={onAddOption} disabled={disabled} inputCls={inputCls}
+                value={l.spec} onChange={(v) => setLine(i, { spec: v })} />
+              <div className="grid sm:grid-cols-[9.5rem_6rem] gap-2 mt-2">
+                <div>
+                  <label className={sub}>Lieu d'entrée</label>
+                  <select className={inputCls} value={l.newLocation} disabled={disabled} onChange={(e) => setLine(i, { newLocation: e.target.value })}>
+                    <option value="magasin">Magasin (Buffer)</option>
+                    <option value="entrepot">Entrepôt</option>
+                  </select>
+                  <div className="text-[10px] text-gray-400 mt-0.5">Entrepôt = exception matériel volumineux</div>
+                </div>
+                <div>
+                  <label className={sub}>Quantité</label>
+                  <input type="number" min="1" max="10000" className={`${inputCls} text-center`} value={l.qty} disabled={disabled}
+                    onChange={(e) => setLine(i, { qty: e.target.value })} />
+                </div>
               </div>
             </div>
           ) : (
@@ -477,10 +476,11 @@ const stockAtLocation = (it, loc) => {
 
 // Sélecteur filtrable (recherche par nom / id / sous-libellé) — utilisé pour
 // les sites (« CBBZ0090 — Ngamakosso Border ») et les agents de l'app.
-const ComboSelect = ({ options, value, onChange, placeholder = '— Choisir —', className = '', disabled = false }) => {
+const ComboSelect = ({ options, value, onChange, placeholder = '— Choisir —', className = '', disabled = false, onAddNew = null }) => {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
   const boxRef = useRef(null);
+  const [adding, setAdding] = useState(false);
   const selected = options.find((o) => String(o.id) === String(value));
   const filtered = q.trim()
     ? options.filter((o) => normTxt(o.label).includes(normTxt(q)) || normTxt(o.sub).includes(normTxt(q)) || normTxt(o.id).includes(normTxt(q)))
@@ -526,7 +526,95 @@ const ComboSelect = ({ options, value, onChange, placeholder = '— Choisir —'
               {o.sub ? <div className="text-[10px] text-gray-400 leading-tight">{o.sub}</div> : null}
             </button>
           ))}
-          {!filtered.length && <div className="px-3 py-3 text-xs text-gray-400">Aucun résultat.</div>}
+          {onAddNew && q.trim() && !options.some((o) => normTxt(o.label) === normTxt(q)) && (
+            <button type="button" disabled={adding}
+              className="w-full text-left px-3 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-50 border-t border-gray-100 disabled:opacity-50"
+              onClick={async () => {
+                setAdding(true);
+                try { const v = await onAddNew(q.trim()); if (v) { onChange(v); setOpen(false); setQ(''); } }
+                finally { setAdding(false); }
+              }}>
+              {adding ? 'Ajout…' : `+ Ajouter « ${q.trim()} » à la liste`}
+            </button>
+          )}
+          {!filtered.length && !onAddNew && <div className="px-3 py-3 text-xs text-gray-400">Aucun résultat.</div>}
+        </div>
+      )}
+    </div>
+  );
+};
+
+// ===== Taxonomie : sélecteur structuré Catégorie > Sous-catégorie > attributs =====
+// La désignation est générée (sous-catégorie + valeurs des champs) : fini les
+// noms libres divergents et les quasi-doublons. Une sous-catégorie est complète
+// quand TOUS ses champs sont renseignés.
+const specSub = (spec, taxonomy) => {
+  for (const c of taxonomy || []) {
+    const s = (c.subcategories || []).find((x) => x.id === spec?.subId);
+    if (s) return s;
+  }
+  return null;
+};
+const specName = (spec, taxonomy) => {
+  const s = specSub(spec, taxonomy);
+  if (!s) return '';
+  return [s.label, ...(s.fields || []).map((f) => String(spec?.attrs?.[f.id] || '').trim()).filter(Boolean)].join(' ');
+};
+const specComplete = (spec, taxonomy) => {
+  const s = specSub(spec, taxonomy);
+  return !!s && (s.fields || []).every((f) => String(spec?.attrs?.[f.id] || '').trim());
+};
+
+const ItemSpecPicker = ({ taxonomy, value, onChange, items = [], onAddOption, disabled, inputCls }) => {
+  const spec = value || { catId: '', subId: '', attrs: {} };
+  const cat = (taxonomy || []).find((c) => c.id === spec.catId);
+  const sub = specSub(spec, taxonomy);
+  const fields = sub?.fields || [];
+  const generated = specName(spec, taxonomy);
+  const existing = specComplete(spec, taxonomy) ? items.find((i) => normTxt(i.name) === normTxt(generated)) : null;
+  const subCls = 'block text-[10px] font-bold uppercase tracking-wide text-gray-400 mb-0.5';
+  return (
+    <div className="space-y-2">
+      <div className="grid sm:grid-cols-2 gap-2">
+        <div>
+          <label className={subCls}>Catégorie *</label>
+          <select className={inputCls} value={spec.catId || ''} disabled={disabled}
+            onChange={(e) => onChange({ catId: e.target.value, subId: '', attrs: {} })}>
+            <option value="">— Choisir —</option>
+            {(taxonomy || []).map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+          </select>
+        </div>
+        <div>
+          <label className={subCls}>Sous-catégorie *</label>
+          <ComboSelect className={inputCls} value={spec.subId || ''} disabled={disabled || !cat}
+            onChange={(v) => onChange({ ...spec, subId: v, attrs: {} })}
+            placeholder="— Choisir —"
+            options={(cat?.subcategories || []).map((s) => ({ id: s.id, label: s.label, sub: s.unit !== 'pièce' ? `unité : ${s.unit}` : '' }))} />
+        </div>
+      </div>
+      {sub && fields.length > 0 && (
+        <div className={`grid gap-2 ${fields.length > 1 ? 'sm:grid-cols-2' : ''}`}>
+          {fields.map((f) => (
+            <div key={f.id}>
+              <label className={subCls}>{f.label} *</label>
+              {f.free ? (
+                <input className={inputCls} value={spec.attrs?.[f.id] || ''} disabled={disabled} placeholder="Saisie libre"
+                  onChange={(e) => onChange({ ...spec, attrs: { ...(spec.attrs || {}), [f.id]: e.target.value } })} />
+              ) : (
+                <ComboSelect className={inputCls} value={spec.attrs?.[f.id] || ''} disabled={disabled}
+                  onChange={(v) => onChange({ ...spec, attrs: { ...(spec.attrs || {}), [f.id]: v } })}
+                  placeholder="— Choisir —"
+                  options={(f.options || []).map((o) => ({ id: o.value, label: o.value }))}
+                  onAddNew={onAddOption ? (q) => onAddOption(f.id, q) : null} />
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+      {generated && (
+        <div className="text-[11px]">
+          <span className="font-semibold text-gray-600">→ Désignation : « {generated} »</span>
+          {existing && <span className="ml-2 font-bold text-amber-700">Déjà au catalogue — l'article existant sera utilisé</span>}
         </div>
       )}
     </div>
@@ -609,7 +697,7 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
 
   // Entrée directe
   const [entryOpen, setEntryOpen] = useState(false);
-  const entryBlankLine = { mode: 'existing', itemId: '', qty: 1, location: 'magasin', newName: '', newLocation: 'magasin' };
+  const entryBlankLine = { mode: 'existing', itemId: '', qty: 1, location: 'magasin', spec: { catId: '', subId: '', attrs: {} }, newLocation: 'magasin' };
   const [entryLines, setEntryLines] = useState([entryBlankLine]);
   const [entryDate, setEntryDate] = useState('');
   const [entryReason, setEntryReason] = useState('');
@@ -625,7 +713,7 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
 
   // Récupération terrain (matériel ramené d'un site, jamais passé par le stock STHIC)
   const [recOpen, setRecOpen] = useState(false);
-  const recBlankLine = { mode: 'existing', itemId: '', qty: 1, condition: 'fonctionnel', location: 'entrepot', newName: '', newLocation: 'entrepot' };
+  const recBlankLine = { mode: 'existing', itemId: '', qty: 1, condition: 'fonctionnel', location: 'entrepot', spec: { catId: '', subId: '', attrs: {} }, newLocation: 'entrepot' };
   const [recLines, setRecLines] = useState([recBlankLine]);
   const [recSite, setRecSite] = useState('');
   const [recInitial, setRecInitial] = useState(false);
@@ -676,12 +764,54 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
   const [procBeneficiary, setProcBeneficiary] = useState('');
 
   // Articles
-  const [itemForm, setItemForm] = useState({ id: '', name: '', category: 'other', location: 'entrepot', unit: 'pièce', notes: '' });
+  const [itemForm, setItemForm] = useState({ id: '', name: '', category: 'other', location: 'magasin', unit: 'pièce', notes: '' });
+  const [itemSpec, setItemSpec] = useState({ catId: '', subId: '', attrs: {} });
+  const [taxonomy, setTaxonomy] = useState([]);
+  const [taxInputs, setTaxInputs] = useState({});
 
   const loadItems = useCallback(async () => {
     const d = await apiFetchJson('/api/htc/items?all=1');
     setItems(d.items || []);
   }, [apiFetchJson]);
+
+  const loadTaxonomy = useCallback(async () => {
+    try {
+      const d = await apiFetchJson(`/api/htc/taxonomy${isManager ? '?all=1' : ''}`);
+      setTaxonomy(d.categories || []);
+    } catch { setTaxonomy([]); }
+  }, [apiFetchJson, isManager]);
+
+  // « + Ajouter » sur un champ d'attribut : la valeur entre au référentiel et
+  // devient sélectionnable pour tous — la libre saisie canalisée.
+  const addTaxOption = useCallback(async (fieldId, val) => {
+    try {
+      const res = await apiFetchJson('/api/htc/taxonomy', { method: 'POST', body: JSON.stringify({ action: 'add_option', fieldId, value: val }) });
+      const opt = res?.option;
+      if (opt?.value) {
+        setTaxonomy((t) => t.map((c) => ({
+          ...c,
+          subcategories: (c.subcategories || []).map((s) => ({
+            ...s,
+            fields: (s.fields || []).map((f) => (f.id === fieldId && !(f.options || []).some((o) => o.value === opt.value)
+              ? { ...f, options: [...(f.options || []), { id: opt.id || opt.value, value: opt.value }] }
+              : f))
+          }))
+        })));
+        return opt.value;
+      }
+    } catch (e) { alert(e.message || 'Ajout impossible.'); }
+    return '';
+  }, [apiFetchJson]);
+
+  // Actions du référentiel (onglet Taxonomie, magasinier/admin).
+  const taxAction = async (payload) => {
+    setBusy(true);
+    try {
+      await apiFetchJson('/api/htc/taxonomy', { method: 'POST', body: JSON.stringify(payload) });
+      await loadTaxonomy();
+    } catch (e) { alert(e.message || 'Erreur.'); }
+    finally { setBusy(false); }
+  };
 
   const loadRequests = useCallback(async () => {
     const d = await apiFetchJson('/api/htc/requests');
@@ -779,10 +909,10 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
 
   const refresh = useCallback(async () => {
     setBusy(true);
-    try { await Promise.all([loadItems(), loadRequests(), loadMovements(), loadStats(), loadAgents()]); }
+    try { await Promise.all([loadItems(), loadRequests(), loadMovements(), loadStats(), loadAgents(), loadTaxonomy()]); }
     catch (e) { alert(e.message || 'Erreur de chargement.'); }
     finally { setBusy(false); }
-  }, [loadItems, loadRequests, loadMovements, loadStats, loadAgents]);
+  }, [loadItems, loadRequests, loadMovements, loadStats, loadAgents, loadTaxonomy]);
 
   useEffect(() => { if (open) { setTab(isManager ? initialTab : (['stock', 'demandes', 'export'].includes(initialTab) ? initialTab : 'demandes')); setStockLoc(['all', 'entrepot', 'magasin'].includes(initialStockLoc) ? initialStockLoc : 'all'); setStockFilter(initialStockFilter); setMvType(initialMovementType); refresh(); } }, [open]); // eslint-disable-line
   useEffect(() => { if (open && isManager) loadMovements().catch(() => {}); }, [mvType, mvLoc, mvFrom, mvTo]); // eslint-disable-line
@@ -954,7 +1084,7 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
   };
 
   const submitEntry = async () => {
-    const lines = entryLines.filter((l) => (l.mode === 'new' ? l.newName.trim() : l.itemId) && Number(l.qty) >= 1);
+    const lines = entryLines.filter((l) => (l.mode === 'new' ? specComplete(l.spec, taxonomy) : l.itemId) && Number(l.qty) >= 1);
     if (!lines.length) return alert('Ajoute au moins un article.');
     setBusy(true);
     try {
@@ -962,7 +1092,7 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
         method: 'POST',
         body: JSON.stringify({
           lines: lines.map((l) => (l.mode === 'new'
-            ? { newItem: { name: l.newName.trim(), location: l.newLocation }, qty: Number(l.qty) }
+            ? { newItem: { subcategoryId: l.spec.subId, attrs: l.spec.attrs, location: l.newLocation }, qty: Number(l.qty) }
             : { itemId: l.itemId, qty: Number(l.qty), location: l.location || 'entrepot' })),
           movementDate: entryDate || undefined, reason: entryReason,
           senderType: entrySenderType, supplierName: entrySupplier, requesterRole: entrySenderRole,
@@ -1005,7 +1135,7 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
   };
 
   const submitRecovery = async () => {
-    const lines = recLines.filter((l) => (l.mode === 'new' ? l.newName.trim() : l.itemId) && Number(l.qty) >= 1);
+    const lines = recLines.filter((l) => (l.mode === 'new' ? specComplete(l.spec, taxonomy) : l.itemId) && Number(l.qty) >= 1);
     if (!lines.length) return alert('Ajoute au moins une ligne valide.');
     if (!recInitial && !recSite) return alert('Site de récupération requis.');
     if (!recInitial && !recReturner.trim()) return alert('Indique qui ramène le matériel.');
@@ -1022,7 +1152,7 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
           movementDate: recDate || undefined, reason: recReason,
           signatureName: recSigName, signatureImage: recSigImg,
           lines: lines.map((l) => (l.mode === 'new'
-            ? { newItem: { name: l.newName.trim(), location: (!recInitial || l.condition !== 'fonctionnel') ? 'entrepot' : l.newLocation }, qty: Number(l.qty), condition: l.condition }
+            ? { newItem: { subcategoryId: l.spec.subId, attrs: l.spec.attrs, location: (!recInitial || l.condition !== 'fonctionnel') ? 'entrepot' : l.newLocation }, qty: Number(l.qty), condition: l.condition }
             : { itemId: l.itemId, qty: Number(l.qty), condition: l.condition, location: (!recInitial || l.condition !== 'fonctionnel') ? 'entrepot' : (l.location || 'entrepot') }))
         })
       });
@@ -1176,15 +1306,18 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
   };
 
   const saveItem = async () => {
-    if (!itemForm.name.trim()) return alert('Désignation requise.');
+    if (itemForm.id ? !itemForm.name.trim() : !specComplete(itemSpec, taxonomy)) {
+      return alert(itemForm.id ? 'Désignation requise.' : 'Complétez la sous-catégorie et tous ses champs.');
+    }
     setBusy(true);
     try {
       if (itemForm.id) {
         await apiFetchJson(`/api/htc/items/${itemForm.id}`, { method: 'PATCH', body: JSON.stringify(itemForm) });
       } else {
-        await apiFetchJson('/api/htc/items', { method: 'POST', body: JSON.stringify(itemForm) });
+        await apiFetchJson('/api/htc/items', { method: 'POST', body: JSON.stringify({ subcategoryId: itemSpec.subId, attrs: itemSpec.attrs, location: itemForm.location, notes: itemForm.notes }) });
       }
-      setItemForm({ id: '', name: '', category: 'other', location: 'entrepot', unit: 'pièce', notes: '' });
+      setItemForm({ id: '', name: '', category: 'other', location: 'magasin', unit: 'pièce', notes: '' });
+      setItemSpec({ catId: '', subId: '', attrs: {} });
       await loadItems();
     } catch (e) { alert(e.message || 'Erreur.'); }
     finally { setBusy(false); }
@@ -1224,7 +1357,8 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
     { id: 'demandes', label: `Demandes${isManager && pendingCount ? ` (${pendingCount})` : ''}`, icon: ClipboardList },
     ...(isManager ? [
       { id: 'bons', label: 'Bons', icon: FileText },
-      { id: 'articles', label: 'Articles', icon: Package }
+      { id: 'articles', label: 'Articles', icon: Package },
+      { id: 'taxonomie', label: 'Taxonomie', icon: Tags }
     ] : []),
     { id: 'export', label: 'Export', icon: FileSpreadsheet }
   ];
@@ -1858,26 +1992,37 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
                     <b> Bon d'entrée</b> (onglet Stock) ou <b>Bon de récupération</b>, avec leurs métadonnées.
                   </div>
                 )}
-                <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-2">
-                  <input className={`${inputCls} sm:col-span-2`} placeholder="Désignation *" value={itemForm.name} onChange={(e) => setItemForm({ ...itemForm, name: e.target.value })} />
-                  <select className={inputCls} value={itemForm.location} onChange={(e) => setItemForm({ ...itemForm, location: e.target.value })}>
-                    <option value="entrepot">Entrepôt</option>
-                    <option value="magasin">Magasin (Buffer)</option>
-                  </select>
-                  <select className={inputCls} value={itemForm.category} onChange={(e) => setItemForm({ ...itemForm, category: e.target.value })}>
-                    <option value="other">Autre</option>
-                    <option value="battery_backup">Batterie Backup</option>
-                    <option value="generator">Générateur</option>
-                    <option value="rectifier">Redresseur</option>
-                    <option value="gave_switch">Gave Switch</option>
-                    <option value="ge_battery">Batterie GE 12V</option>
-                    <option value="radiator">Radiateur</option>
-                  </select>
-                  <input className={inputCls} placeholder="Unité (pièce…)" value={itemForm.unit} onChange={(e) => setItemForm({ ...itemForm, unit: e.target.value })} />
-                  <input className={`${inputCls} sm:col-span-3`} placeholder="Notes (marque, référence…)" value={itemForm.notes} onChange={(e) => setItemForm({ ...itemForm, notes: e.target.value })} />
-                </div>
+                {itemForm.id ? (
+                  <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-2">
+                    <input className={`${inputCls} sm:col-span-2`} placeholder="Désignation *" value={itemForm.name} onChange={(e) => setItemForm({ ...itemForm, name: e.target.value })} />
+                    <select className={inputCls} value={itemForm.location} onChange={(e) => setItemForm({ ...itemForm, location: e.target.value })}>
+                      <option value="entrepot">Entrepôt</option>
+                      <option value="magasin">Magasin (Buffer)</option>
+                    </select>
+                    <input className={inputCls} placeholder="Unité (pièce…)" value={itemForm.unit} onChange={(e) => setItemForm({ ...itemForm, unit: e.target.value })} />
+                    <input className={`${inputCls} sm:col-span-4`} placeholder="Notes (marque, référence…)" value={itemForm.notes} onChange={(e) => setItemForm({ ...itemForm, notes: e.target.value })} />
+                  </div>
+                ) : (
+                  <div>
+                    <ItemSpecPicker taxonomy={taxonomy} items={items} onAddOption={addTaxOption} disabled={busy} inputCls={inputCls}
+                      value={itemSpec} onChange={setItemSpec} />
+                    <div className="grid sm:grid-cols-[10rem_1fr] gap-2 mt-2">
+                      <div>
+                        <label className={labelCls}>Lieu déclaré</label>
+                        <select className={inputCls} value={itemForm.location} onChange={(e) => setItemForm({ ...itemForm, location: e.target.value })}>
+                          <option value="magasin">Magasin (Buffer)</option>
+                          <option value="entrepot">Entrepôt</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className={labelCls}>Notes</label>
+                        <input className={inputCls} placeholder="Notes (référence constructeur…)" value={itemForm.notes} onChange={(e) => setItemForm({ ...itemForm, notes: e.target.value })} />
+                      </div>
+                    </div>
+                  </div>
+                )}
                 <div className="flex gap-2 mt-3 justify-end">
-                  {itemForm.id && <button className={btnGhost} onClick={() => setItemForm({ id: '', name: '', category: 'other', location: 'entrepot', unit: 'pièce', notes: '' })}>Annuler</button>}
+                  {itemForm.id && <button className={btnGhost} onClick={() => { setItemForm({ id: '', name: '', category: 'other', location: 'magasin', unit: 'pièce', notes: '' }); setItemSpec({ catId: '', subId: '', attrs: {} }); }}>Annuler</button>}
                   <button className={btnPrimary} onClick={saveItem} disabled={busy}>{itemForm.id ? 'Enregistrer' : 'Ajouter'}</button>
                 </div>
               </div>
@@ -1886,7 +2031,7 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
                   <div key={it.id} className={`flex flex-wrap items-center gap-2 sm:gap-3 border rounded-lg px-3 py-2 text-sm ${it.active ? 'border-gray-200 bg-white' : 'border-gray-200 bg-gray-50 opacity-60'}`}>
                     <div className="flex-1 min-w-0">
                       <span className="font-semibold text-gray-800 break-words">{it.name}</span>
-                      <span className="text-xs text-gray-400 ml-2">{LOCATION_LABEL[it.location]} · {it.unit}</span>
+                      <span className="text-xs text-gray-400 ml-2">{it.subcategoryId ? `${specSub({ subId: it.subcategoryId }, taxonomy)?.label || ''} · ` : ''}{LOCATION_LABEL[it.location]} · {it.unit}</span>
                     </div>
                     <span className="text-xs font-bold text-indigo-700 whitespace-nowrap">stock {it.stock ?? 0}</span>
                     <button className="text-xs border border-gray-300 px-2 py-1 rounded hover:bg-gray-50"
@@ -1907,6 +2052,96 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
                   </div>
                 ))}
               </div>
+            </div>
+          )}
+
+          {/* ============ TAXONOMIE (référentiel catalogue, magasinier/admin) ============ */}
+          {tab === 'taxonomie' && isManager && (
+            <div>
+              <div className="text-xs text-gray-500 mb-3">
+                Référentiel du catalogue : <b>Catégorie → Sous-catégorie → Champs → Options</b>.
+                La désignation d'un article se génère (sous-catégorie + valeurs des champs).
+                Les options s'enrichissent aussi à la volée via « + Ajouter » dans les formulaires.
+              </div>
+              <div className="flex gap-2 mb-4">
+                <input className={inputCls} placeholder="+ Nouvelle catégorie…" value={taxInputs.catNew || ''}
+                  onChange={(e) => setTaxInputs({ ...taxInputs, catNew: e.target.value })} />
+                <button className={btnPrimary} disabled={busy || !String(taxInputs.catNew || '').trim()}
+                  onClick={async () => { await taxAction({ action: 'add_category', label: taxInputs.catNew.trim() }); setTaxInputs({ ...taxInputs, catNew: '' }); }}>
+                  <Plus size={14} /> Ajouter
+                </button>
+              </div>
+              {taxonomy.map((c) => (
+                <div key={c.id} className={`border rounded-xl mb-3 ${c.active ? 'border-gray-200' : 'border-gray-200 bg-gray-50 opacity-60'}`}>
+                  <div className="flex flex-wrap items-center gap-2 px-3 py-2 bg-indigo-50/60 rounded-t-xl border-b border-indigo-100">
+                    <span className="font-bold text-sm text-indigo-900">{c.label}</span>
+                    <button className="text-[11px] text-indigo-600 hover:underline" onClick={async () => { const v = window.prompt('Nouveau libellé :', c.label); if (v?.trim()) await taxAction({ action: 'rename', kind: 'category', id: c.id, label: v.trim() }); }}>Renommer</button>
+                    <button className={`text-[11px] hover:underline ${c.active ? 'text-rose-600' : 'text-emerald-700'}`}
+                      onClick={() => taxAction({ action: 'toggle', kind: 'category', id: c.id, active: !c.active })}>{c.active ? 'Désactiver' : 'Réactiver'}</button>
+                    <span className="ml-auto flex items-center gap-1.5">
+                      <input className="border border-gray-300 rounded-lg px-2 py-1 text-xs w-44" placeholder="+ Sous-catégorie…" value={taxInputs[`sub:${c.id}`] || ''}
+                        onChange={(e) => setTaxInputs({ ...taxInputs, [`sub:${c.id}`]: e.target.value })} />
+                      <select className="border border-gray-300 rounded-lg px-1.5 py-1 text-xs" value={taxInputs[`subunit:${c.id}`] || 'pièce'}
+                        onChange={(e) => setTaxInputs({ ...taxInputs, [`subunit:${c.id}`]: e.target.value })}>
+                        <option value="pièce">pièce</option><option value="mètre">mètre</option><option value="litre">litre</option><option value="kg">kg</option>
+                      </select>
+                      <button className="text-[11px] font-bold px-2 py-1 rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50"
+                        disabled={busy || !String(taxInputs[`sub:${c.id}`] || '').trim()}
+                        onClick={async () => { await taxAction({ action: 'add_subcategory', categoryId: c.id, label: taxInputs[`sub:${c.id}`].trim(), unit: taxInputs[`subunit:${c.id}`] || 'pièce' }); setTaxInputs({ ...taxInputs, [`sub:${c.id}`]: '' }); }}>
+                        Ajouter
+                      </button>
+                    </span>
+                  </div>
+                  <div className="p-3 space-y-3">
+                    {(c.subcategories || []).map((s) => (
+                      <div key={s.id} className={`border border-gray-100 rounded-lg p-2.5 ${s.active ? 'bg-white' : 'bg-gray-50 opacity-60'}`}>
+                        <div className="flex flex-wrap items-center gap-2 mb-2">
+                          <span className="font-semibold text-xs text-gray-800">{s.label}</span>
+                          <span className="text-[10px] text-gray-400">({s.unit})</span>
+                          <button className="text-[11px] text-indigo-600 hover:underline" onClick={async () => { const v = window.prompt('Nouveau libellé :', s.label); if (v?.trim()) await taxAction({ action: 'rename', kind: 'subcategory', id: s.id, label: v.trim() }); }}>Renommer</button>
+                          <button className={`text-[11px] hover:underline ${s.active ? 'text-rose-600' : 'text-emerald-700'}`}
+                            onClick={() => taxAction({ action: 'toggle', kind: 'subcategory', id: s.id, active: !s.active })}>{s.active ? 'Désactiver' : 'Réactiver'}</button>
+                        </div>
+                        <div className="space-y-1.5 ml-2">
+                          {(s.fields || []).map((f) => (
+                            <div key={f.id} className={`${f.active ? '' : 'opacity-50'}`}>
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="text-[11px] font-bold text-gray-600">{f.label}{f.free ? ' <span className="text-gray-400 font-normal">(libre)</span>' : ''} :</span>
+                                <button className="text-[10px] text-indigo-500 hover:underline" onClick={async () => { const v = window.prompt('Nouveau libellé :', f.label); if (v?.trim()) await taxAction({ action: 'rename', kind: 'field', id: f.id, label: v.trim() }); }}>renommer</button>
+                                <button className={`text-[10px] hover:underline ${f.active ? 'text-rose-500' : 'text-emerald-700'}`}
+                                  onClick={() => taxAction({ action: 'toggle', kind: 'field', id: f.id, active: !f.active })}>{f.active ? 'désactiver' : 'réactiver'}</button>
+                              </div>
+                              {!f.free && (
+                                <div className="flex flex-wrap items-center gap-1 mt-1">
+                                  {(f.options || []).map((o) => (
+                                    <button key={o.id} title={o.active ? 'Cliquer pour désactiver' : 'Cliquer pour réactiver'}
+                                      className={`text-[10px] px-1.5 py-0.5 rounded border ${o.active ? 'bg-gray-100 text-gray-700 border-gray-200 hover:border-rose-300 hover:text-rose-600' : 'bg-gray-50 text-gray-400 border-gray-100 line-through'}`}
+                                      onClick={() => taxAction({ action: 'toggle', kind: 'option', id: o.id, active: !o.active })}>
+                                      {o.value}
+                                    </button>
+                                  ))}
+                                  <input className="border border-gray-200 rounded px-1.5 py-0.5 text-[10px] w-28" placeholder="+ option…"
+                                    value={taxInputs[`opt:${f.id}`] || ''}
+                                    onChange={(e) => setTaxInputs({ ...taxInputs, [`opt:${f.id}`]: e.target.value })}
+                                    onKeyDown={async (e) => { if (e.key === 'Enter' && String(taxInputs[`opt:${f.id}`] || '').trim()) { await taxAction({ action: 'add_option', fieldId: f.id, value: taxInputs[`opt:${f.id}`].trim() }); setTaxInputs({ ...taxInputs, [`opt:${f.id}`]: '' }); } }} />
+                                </div>
+                              )}
+                            </div>
+                          ))}
+                          <div className="flex items-center gap-1.5 mt-1">
+                            <input className="border border-gray-200 rounded px-1.5 py-0.5 text-[10px] w-40" placeholder="+ Nouveau champ…"
+                              value={taxInputs[`field:${s.id}`] || ''}
+                              onChange={(e) => setTaxInputs({ ...taxInputs, [`field:${s.id}`]: e.target.value })}
+                              onKeyDown={async (e) => { if (e.key === 'Enter' && String(taxInputs[`field:${s.id}`] || '').trim()) { await taxAction({ action: 'add_field', subcategoryId: s.id, label: taxInputs[`field:${s.id}`].trim() }); setTaxInputs({ ...taxInputs, [`field:${s.id}`]: '' }); } }} />
+                            <span className="text-[9px] text-gray-400">Enter = ajouter (ex. « Marque », « Calibre »)</span>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                    {!(c.subcategories || []).length && <div className="text-[11px] text-gray-400">Aucune sous-catégorie.</div>}
+                  </div>
+                </div>
+              ))}
             </div>
           )}
 
@@ -2206,7 +2441,7 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
           <div className="bg-white rounded-2xl shadow-2xl w-full max-w-4xl p-4 sm:p-5 max-h-[92vh] overflow-y-auto">
             <div className="font-bold text-base mb-1">Bon de récupération — matériel ramené d'un site</div>
             <div className="text-xs text-gray-500 mb-3">Matériel n'ayant jamais transité par le stock STHIC. La condition détermine l'entrée en stock.</div>
-            <RecoveryLinesEditor items={items.filter((i) => i.active)} lines={recLines} setLines={setRecLines} disabled={busy} inputCls={inputCls} initial={recInitial} />
+            <RecoveryLinesEditor items={items.filter((i) => i.active)} lines={recLines} setLines={setRecLines} disabled={busy} inputCls={inputCls} initial={recInitial} taxonomy={taxonomy} onAddOption={addTaxOption} />
             <label className="flex items-center gap-2 text-sm mt-3 font-semibold text-gray-700">
               <input type="checkbox" checked={recInitial} onChange={(e) => setRecInitial(e.target.checked)} />
               Inventaire initial — stock déjà sur place, sans site d'origine
@@ -2408,7 +2643,7 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
                 <div className="flex flex-wrap gap-2 mt-3 justify-end">
                   {importResult.rows?.some((r) => r.condition === 'fonctionnel') && (
                     <button className={btnPrimary} onClick={() => {
-                      setEntryLines(importResult.rows.filter((r) => r.condition === 'fonctionnel').map((r) => ({ mode: 'existing', itemId: r.itemId, qty: r.qty, location: r.location || 'entrepot', newName: '', newLocation: 'entrepot' })));
+                      setEntryLines(importResult.rows.filter((r) => r.condition === 'fonctionnel').map((r) => ({ mode: 'existing', itemId: r.itemId, qty: r.qty, location: r.location || 'entrepot', spec: { catId: '', subId: '', attrs: {} }, newLocation: 'entrepot' })));
                       setImportOpen(false); setImportResult(null); setEntryOpen(true);
                     }}>
                       → Bon d'entrée ({importResult.rows.filter((r) => r.condition === 'fonctionnel').length} ligne(s))
@@ -2417,7 +2652,7 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
                   {importResult.rows?.some((r) => r.condition !== 'fonctionnel') && (
                     <button className="bg-sky-700 text-white px-4 py-2 rounded-lg hover:bg-sky-800 font-semibold text-sm disabled:opacity-60 inline-flex items-center gap-2" onClick={() => {
                       setRecLines(importResult.rows.filter((r) => r.condition !== 'fonctionnel')
-                        .map((r) => ({ mode: 'existing', itemId: r.itemId, qty: r.qty, condition: r.condition, location: r.location || 'entrepot', newName: '', newLocation: r.location })));
+                        .map((r) => ({ mode: 'existing', itemId: r.itemId, qty: r.qty, condition: r.condition, location: r.location || 'entrepot', spec: { catId: '', subId: '', attrs: {} }, newLocation: r.location })));
                       setRecInitial(importMode === 'initial'); setImportOpen(false); setImportResult(null); setRecOpen(true);
                     }}>
                       → Bon de récupération ({importResult.rows.filter((r) => r.condition !== 'fonctionnel').length} ligne(s))
@@ -2493,7 +2728,7 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
               <span className={`${labelCls} text-center`}>Quantité</span>
               <span></span>
             </div>
-            <EntryLinesEditor items={items.filter((i) => i.active)} lines={entryLines} setLines={setEntryLines} disabled={busy} inputCls={inputCls} />
+            <EntryLinesEditor items={items.filter((i) => i.active)} lines={entryLines} setLines={setEntryLines} disabled={busy} inputCls={inputCls} taxonomy={taxonomy} onAddOption={addTaxOption} />
             <div className="grid sm:grid-cols-2 gap-2 mt-3">
               <div>
                 <label className={labelCls}>Expéditeur *</label>

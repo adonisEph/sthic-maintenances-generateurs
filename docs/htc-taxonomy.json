@@ -1,0 +1,404 @@
+{
+  "$comment": "Référentiel catalogue Magasin & Stocks HTC — Catégorie → Sous-catégorie → champs (slots) avec listes de valeurs extensibles via « + Ajouter ». La désignation d'un article est générée : Sous-catégorie + valeurs des champs. Clé anti-doublon = sous-catégorie + champs. Unité portée par la sous-catégorie. « Autre » = filet de sécurité (marque + spec libres) dans chaque catégorie.",
+
+  "categories": [
+    {
+      "id": "mecanique",
+      "label": "Mécanique",
+      "subcategories": [
+        {
+          "id": "groupe_electrogene",
+          "label": "Groupe électrogène",
+          "unit": "pièce",
+          "fields": [
+            { "id": "marque", "label": "Marque moteur", "options": ["Yanmar", "Perkins", "Cummins", "SDMO", "Kohler", "Generator-Logic", "Elcos", "FG Wilson", "Caterpillar", "Leroy Somer"] },
+            { "id": "puissance", "label": "Puissance KVA", "options": ["10 KVA", "15 KVA", "20 KVA", "30 KVA", "40 KVA", "60 KVA", "80 KVA", "100 KVA", "150 KVA", "200 KVA"] }
+          ]
+        },
+        {
+          "id": "batterie_demarrage",
+          "label": "Batterie démarrage GE",
+          "unit": "pièce",
+          "fields": [
+            { "id": "marque", "label": "Marque", "options": ["GE", "Varta", "Exide", "Bosch", "Fulmen", "Yuasa"] },
+            { "id": "tension", "label": "Tension", "options": ["12V", "24V"] },
+            { "id": "capacite", "label": "Capacité", "options": ["60AH", "70AH", "80AH", "100AH", "120AH", "150AH", "200AH"] }
+          ]
+        },
+        {
+          "id": "filtre",
+          "label": "Filtre",
+          "unit": "pièce",
+          "fields": [
+            { "id": "type", "label": "Type", "options": ["Gasoil", "Huile", "Air", "Séparateur d'eau"] },
+            { "id": "reference", "label": "Référence", "options": [] }
+          ]
+        },
+        {
+          "id": "courroie",
+          "label": "Courroie",
+          "unit": "pièce",
+          "fields": [
+            { "id": "type", "label": "Type", "options": ["Ventilateur", "Alternateur", "Pompe à eau"] },
+            { "id": "reference", "label": "Référence", "options": [] }
+          ]
+        },
+        {
+          "id": "demarreur",
+          "label": "Démarreur",
+          "unit": "pièce",
+          "fields": [
+            { "id": "marque", "label": "Marque", "options": ["Bosch", "Valeo", "Denso", "Prestolite"] },
+            { "id": "amperage", "label": "Ampérage", "options": [] }
+          ]
+        },
+        {
+          "id": "alternateur_charge",
+          "label": "Alternateur de charge",
+          "unit": "pièce",
+          "fields": [
+            { "id": "marque", "label": "Marque", "options": ["Bosch", "Valeo", "Denso", "Prestolite", "Leroy Somer"] },
+            { "id": "amperage", "label": "Ampérage", "options": [] }
+          ]
+        },
+        {
+          "id": "turbo",
+          "label": "Turbo",
+          "unit": "pièce",
+          "fields": [
+            { "id": "marque", "label": "Marque", "options": ["Holset", "Garrett", "BorgWarner", "Mitsubishi"] },
+            { "id": "reference", "label": "Référence", "options": [] }
+          ]
+        },
+        {
+          "id": "injecteur",
+          "label": "Injecteur",
+          "unit": "pièce",
+          "fields": [
+            { "id": "marque", "label": "Marque", "options": ["Bosch", "Delphi", "Denso"] },
+            { "id": "reference", "label": "Référence", "options": [] }
+          ]
+        },
+        {
+          "id": "pompe",
+          "label": "Pompe",
+          "unit": "pièce",
+          "fields": [
+            { "id": "type", "label": "Type", "options": ["Eau", "Gasoil / lift pump", "Électrique", "Injection"] },
+            { "id": "reference", "label": "Référence", "options": [] }
+          ]
+        },
+        {
+          "id": "thermostat",
+          "label": "Thermostat",
+          "unit": "pièce",
+          "fields": [
+            { "id": "temperature", "label": "Température", "options": ["71°C", "76°C", "82°C", "88°C"] },
+            { "id": "reference", "label": "Référence", "options": [] }
+          ]
+        },
+        {
+          "id": "radiateur",
+          "label": "Radiateur",
+          "unit": "pièce",
+          "fields": [
+            { "id": "puissance", "label": "Puissance GE", "options": ["10 KVA", "15 KVA", "20 KVA", "30 KVA", "40 KVA", "60 KVA", "100 KVA"] },
+            { "id": "reference", "label": "Référence", "options": [] }
+          ]
+        },
+        {
+          "id": "durite",
+          "label": "Durite & colliers",
+          "unit": "pièce",
+          "fields": [
+            { "id": "type", "label": "Type", "options": ["Radiateur", "Gasoil", "Huile", "Air"] },
+            { "id": "reference", "label": "Référence", "options": [] }
+          ]
+        },
+        {
+          "id": "echappement",
+          "label": "Silencieux / échappement",
+          "unit": "pièce",
+          "fields": [
+            { "id": "type", "label": "Type", "options": ["Silencieux", "Flexible", "Collecteur", "Joint"] },
+            { "id": "reference", "label": "Référence", "options": [] }
+          ]
+        },
+        {
+          "id": "capteur",
+          "label": "Capteur",
+          "unit": "pièce",
+          "fields": [
+            { "id": "type", "label": "Type", "options": ["Pression huile", "Température", "Vitesse (MPU)", "Niveau", "Pression gasoil"] },
+            { "id": "reference", "label": "Référence", "options": [] }
+          ]
+        },
+        {
+          "id": "solenoide",
+          "label": "Solénoïde / relais moteur",
+          "unit": "pièce",
+          "fields": [
+            { "id": "type", "label": "Type", "options": ["Stop fuel", "Start", "Relais"] },
+            { "id": "reference", "label": "Référence", "options": [] }
+          ]
+        },
+        {
+          "id": "bougies",
+          "label": "Bougie / préchauffage",
+          "unit": "pièce",
+          "fields": [
+            { "id": "reference", "label": "Référence", "options": [] }
+          ]
+        },
+        {
+          "id": "joints",
+          "label": "Joint / pochette",
+          "unit": "pièce",
+          "fields": [
+            { "id": "type", "label": "Type", "options": ["Pochette complète", "Joint de culasse", "Joint spi", "Joint torique"] },
+            { "id": "reference", "label": "Référence", "options": [] }
+          ]
+        },
+        {
+          "id": "autre_mecanique",
+          "label": "Autre",
+          "unit": "pièce",
+          "fields": [
+            { "id": "marque", "label": "Marque", "options": [] },
+            { "id": "spec", "label": "Désignation", "options": [], "free": true }
+          ]
+        }
+      ]
+    },
+
+    {
+      "id": "electro_mecanique",
+      "label": "Électro-Mécanique",
+      "subcategories": [
+        {
+          "id": "batterie_backup",
+          "label": "Batterie Back-up",
+          "unit": "pièce",
+          "fields": [
+            { "id": "marque", "label": "Marque", "options": ["Northstar", "Leoch", "Exide", "Narada", "Vision", "Sacred Sun", "Shoto", "CSB"] },
+            { "id": "tension", "label": "Tension", "options": ["2V", "12V"] },
+            { "id": "capacite", "label": "Capacité", "options": ["50AH", "100AH", "150AH", "200AH", "300AH", "500AH", "1000AH", "1500AH"] }
+          ]
+        },
+        {
+          "id": "module_rectifier",
+          "label": "Module rectifier",
+          "unit": "pièce",
+          "fields": [
+            { "id": "marque", "label": "Marque", "options": ["Eltek Flatpack2", "Eltek Flatpack S", "Eltek Micropack", "Delta", "Vertiv / Emerson", "Eaton", "Huawei", "ZTE"] },
+            { "id": "modele", "label": "Modèle / Puissance", "options": ["48/1000 HE", "48/1800 HE", "48/2000 HE", "48/3000 HE", "48/3000 SHE", "24/1000 HE", "24/1800 HE"] }
+          ]
+        },
+        {
+          "id": "controleur_dc",
+          "label": "Contrôleur système DC",
+          "unit": "pièce",
+          "fields": [
+            { "id": "modele", "label": "Modèle", "options": ["Smartpack S", "Smartpack2", "Smartpack2 Touch", "SC200", "Smartpack R", "I/O Monitor"] },
+            { "id": "marque", "label": "Marque", "options": ["Eltek", "Delta", "Eaton", "Vertiv"] }
+          ]
+        },
+        {
+          "id": "disjoncteur",
+          "label": "Disjoncteur",
+          "unit": "pièce",
+          "fields": [
+            { "id": "calibre", "label": "Calibre", "options": ["6A", "10A", "16A", "20A", "25A", "32A", "40A", "50A", "63A", "80A", "100A", "125A", "160A", "200A", "250A"] },
+            { "id": "poles", "label": "Pôles", "options": ["1P", "2P", "3P", "4P"] },
+            { "id": "type", "label": "Type", "options": ["AC", "DC"] }
+          ]
+        },
+        {
+          "id": "contacteur_lvd",
+          "label": "Contacteur LVD",
+          "unit": "pièce",
+          "fields": [
+            { "id": "calibre", "label": "Calibre", "options": ["50A", "100A", "200A", "400A", "600A"] },
+            { "id": "type", "label": "Type", "options": ["LVBD (batterie)", "LVLD (charge)"] }
+          ]
+        },
+        {
+          "id": "fusible",
+          "label": "Fusible",
+          "unit": "pièce",
+          "fields": [
+            { "id": "calibre", "label": "Calibre", "options": ["2A", "5A", "10A", "16A", "25A", "32A", "50A", "63A", "80A", "100A", "160A", "200A", "250A", "315A"] },
+            { "id": "type", "label": "Type", "options": ["NH", "gG", "aM", "DC"] }
+          ]
+        },
+        {
+          "id": "coffret_dcdb",
+          "label": "Coffret / DCDB",
+          "unit": "pièce",
+          "fields": [
+            { "id": "type", "label": "Type / Capacité", "options": ["DCDB 100AH", "DCDB 200AH", "Coffret distribution AC", "Coffret distribution DC"] },
+            { "id": "reference", "label": "Référence", "options": [] }
+          ]
+        },
+        {
+          "id": "ats",
+          "label": "ATS / inverseur de source",
+          "unit": "pièce",
+          "fields": [
+            { "id": "calibre", "label": "Calibre", "options": ["63A", "100A", "125A", "160A", "250A", "400A"] },
+            { "id": "marque", "label": "Marque", "options": ["Gave", "Socomec", "Schneider", "ABB"] }
+          ]
+        },
+        {
+          "id": "spd",
+          "label": "SPD / parafoudre",
+          "unit": "pièce",
+          "fields": [
+            { "id": "type", "label": "Type", "options": ["AC Main", "AC secondaire", "DC", "Data / RJ45"] },
+            { "id": "marque", "label": "Marque", "options": ["Eltek", "Citel", "Phoenix Contact", "Schneider", "ABB"] }
+          ]
+        },
+        {
+          "id": "transformateur",
+          "label": "Transformateur / TI",
+          "unit": "pièce",
+          "fields": [
+            { "id": "ratio", "label": "Ratio", "options": ["100/5", "200/5", "400/5", "600/5", "1000/5"] },
+            { "id": "type", "label": "Type", "options": ["TI (mesure)", "Transformateur"] }
+          ]
+        },
+        {
+          "id": "onduleur",
+          "label": "Onduleur / UPS",
+          "unit": "pièce",
+          "fields": [
+            { "id": "puissance", "label": "Puissance VA", "options": ["1000VA", "2000VA", "3000VA", "6000VA", "10000VA"] },
+            { "id": "marque", "label": "Marque", "options": ["APC", "Eaton", "Vertiv", "Delta"] }
+          ]
+        },
+        {
+          "id": "power_bank",
+          "label": "Power bank",
+          "unit": "pièce",
+          "fields": [
+            { "id": "marque", "label": "Marque", "options": [] },
+            { "id": "capacite", "label": "Capacité", "options": ["10000mAh", "20000mAh", "30000mAh", "50000mAh"] }
+          ]
+        },
+        {
+          "id": "support",
+          "label": "Support / accessoire coffret",
+          "unit": "pièce",
+          "fields": [
+            { "id": "type", "label": "Type", "options": ["Support coffret", "Support module", "Rail DIN", "Platine"] },
+            { "id": "reference", "label": "Référence", "options": [] }
+          ]
+        },
+        {
+          "id": "autre_electro",
+          "label": "Autre",
+          "unit": "pièce",
+          "fields": [
+            { "id": "marque", "label": "Marque", "options": [] },
+            { "id": "spec", "label": "Désignation", "options": [], "free": true }
+          ]
+        }
+      ]
+    },
+
+    {
+      "id": "electronique",
+      "label": "Électronique / Contrôle",
+      "subcategories": [
+        {
+          "id": "controleur_ge",
+          "label": "Contrôleur GE",
+          "unit": "pièce",
+          "fields": [
+            { "id": "marque", "label": "Marque", "options": ["Deep Sea", "ComAp", "Smartgen", "Datakom"] },
+            { "id": "modele", "label": "Modèle", "options": ["DSE855", "DSE7320", "DSE3110", "DSE4510", "DSE6020", "HGM6120", "HGM7220"] }
+          ]
+        },
+        {
+          "id": "avr",
+          "label": "AVR",
+          "unit": "pièce",
+          "fields": [
+            { "id": "modele", "label": "Modèle", "options": ["SX440", "SX460", "AS440", "MX321", "MX341", "R450", "R449", "D550"] },
+            { "id": "marque", "label": "Marque", "options": ["Stamford", "Leroy Somer", "Mecc Alte", "Kutai"] }
+          ]
+        },
+        {
+          "id": "supervision",
+          "label": "Supervision / mesure",
+          "unit": "pièce",
+          "fields": [
+            { "id": "marque", "label": "Marque", "options": ["Acrel", "Schneider", "Socomec", "Carlo Gavazzi"] },
+            { "id": "modele", "label": "Modèle", "options": [] }
+          ]
+        },
+        {
+          "id": "carte_relais",
+          "label": "Carte / relais / PCB",
+          "unit": "pièce",
+          "fields": [
+            { "id": "type", "label": "Type", "options": ["Relais", "Carte PCB", "Module I/O", "Sonde", "Afficheur"] },
+            { "id": "reference", "label": "Référence", "options": [] }
+          ]
+        },
+        {
+          "id": "autre_electronique",
+          "label": "Autre",
+          "unit": "pièce",
+          "fields": [
+            { "id": "marque", "label": "Marque", "options": [] },
+            { "id": "spec", "label": "Désignation", "options": [], "free": true }
+          ]
+        }
+      ]
+    },
+
+    {
+      "id": "cablerie",
+      "label": "Câblerie & Accessoires",
+      "subcategories": [
+        {
+          "id": "cable",
+          "label": "Câble",
+          "unit": "mètre",
+          "fields": [
+            { "id": "type", "label": "Type", "options": ["RJ45", "Puissance souple", "Puissance rigide", "Coaxial", "Paire télécom", "Fibre optique"] },
+            { "id": "section", "label": "Section / spécification", "options": ["Cat5e", "Cat6", "1.5mm²", "2.5mm²", "6mm²", "10mm²", "16mm²", "25mm²", "35mm²", "50mm²", "70mm²", "95mm²"] }
+          ]
+        },
+        {
+          "id": "connecteur",
+          "label": "Connecteur / cosse / borne",
+          "unit": "pièce",
+          "fields": [
+            { "id": "type", "label": "Type", "options": ["Cosse tubulaire", "Cosse à sertir", "Borne", "Connecteur RJ45", "Embout", "Domino / bornier"] },
+            { "id": "section", "label": "Section / référence", "options": ["6mm²", "10mm²", "16mm²", "25mm²", "35mm²", "50mm²", "70mm²", "95mm²"] }
+          ]
+        },
+        {
+          "id": "gaine",
+          "label": "Gaine / goulotte / chemin de câble",
+          "unit": "mètre",
+          "fields": [
+            { "id": "type", "label": "Type", "options": ["Gaine ICTA", "Goulotte", "Chemin de câble", "Tube annelé"] },
+            { "id": "dimension", "label": "Dimension", "options": ["16mm", "20mm", "25mm", "32mm", "40mm", "50mm", "100mm"] }
+          ]
+        },
+        {
+          "id": "autre_cablerie",
+          "label": "Autre",
+          "unit": "pièce",
+          "fields": [
+            { "id": "marque", "label": "Marque", "options": [] },
+            { "id": "spec", "label": "Désignation", "options": [], "free": true }
+          ]
+        }
+      ]
+    }
+  ]
+}
