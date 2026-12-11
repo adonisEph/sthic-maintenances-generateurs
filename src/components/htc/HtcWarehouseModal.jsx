@@ -1414,8 +1414,8 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
   };
 
   return (
-    <div className="fixed inset-0 bg-indigo-900/35 flex items-center justify-center z-50 p-0 sm:p-3">
-      <div className="bg-white w-full h-full sm:rounded-2xl shadow-2xl flex flex-col overflow-hidden">
+    <div className="fixed inset-0 bg-indigo-900/35 flex items-center justify-center z-50 p-0 md:p-3">
+      <div className="bg-white w-full h-full md:rounded-2xl shadow-2xl flex flex-col overflow-hidden">
         {/* En-tête */}
         <div className="flex items-center gap-3 px-5 py-4 border-b bg-gradient-to-r from-indigo-600 via-sky-600 to-indigo-800 text-white">
           <Warehouse size={20} />
@@ -1432,7 +1432,7 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
         {/* Corps : menu latéral + contenu */}
         <div className="flex-1 flex min-h-0">
           {/* ===== Navigation latérale (desktop) ===== */}
-          <aside className="hidden sm:flex w-52 lg:w-60 shrink-0 flex-col border-r border-gray-200 bg-gray-50/70">
+          <aside className="hidden md:flex w-52 lg:w-60 shrink-0 flex-col border-r border-gray-200 bg-gray-50/70">
             <nav className="flex-1 overflow-y-auto px-2.5 py-3">
               <div className="px-2 pb-1.5 text-[10px] font-bold uppercase tracking-wider text-gray-400">Opérations</div>
               {tabs.filter((t) => t.group === 'ops').map((t) => (
@@ -1486,7 +1486,7 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
 
           <div className="flex-1 flex flex-col min-w-0">
             {/* ===== Navigation mobile — pastilles horizontales ===== */}
-            <div className="sm:hidden border-b border-gray-200 bg-gray-50 px-2 py-1.5 overflow-x-auto">
+            <div className="md:hidden border-b border-gray-200 bg-gray-50 px-2 py-1.5 overflow-x-auto">
               <div className="flex gap-1 w-max">
                 {tabs.map((t) => {
                   const Icon = t.icon;
@@ -1556,7 +1556,7 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
                 </div>
               )}
               {/* Lieu — mobile uniquement ; sur desktop via le sous-menu « Stock » de la barre latérale */}
-              <div className="flex gap-1.5 sm:hidden mb-3 overflow-x-auto">
+              <div className="flex gap-1.5 md:hidden mb-3 overflow-x-auto">
                 {[['all', Boxes], ['entrepot', Warehouse], ['magasin', Store]].map(([loc, Icon]) => (
                   <button key={loc} onClick={() => setStockLoc(loc)}
                     className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border whitespace-nowrap ${
@@ -1571,7 +1571,7 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
                 <div className="relative self-center">
                   <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
                   <input
-                    className="border border-gray-300 rounded-lg pl-8 pr-7 py-2 text-sm w-44 sm:w-64"
+                    className="border border-gray-300 rounded-lg pl-8 pr-7 py-2 text-sm w-44 md:w-64"
                     placeholder="Rechercher un article…"
                     value={stockQ} onChange={(e) => setStockQ(e.target.value)}
                   />
@@ -1602,7 +1602,7 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
                   </button>
                 </div>
                 {isManager && (
-                  <div className="grid grid-cols-2 gap-2 w-full sm:hidden">
+                  <div className="grid grid-cols-2 gap-2 w-full md:hidden">
                     <button onClick={() => { setImportOpen(true); setImportResult(null); }} className="justify-center border border-indigo-300 text-indigo-700 px-3 py-2 rounded-lg hover:bg-indigo-50 font-semibold text-sm disabled:opacity-60 inline-flex items-center gap-2">
                       <Upload size={15} /> Import
                     </button>
