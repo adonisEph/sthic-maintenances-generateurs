@@ -1459,10 +1459,10 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
                 </>
               )}
             </nav>
-            {isManager && (
-              <div className="border-t border-gray-200 p-2.5">
-                <div className="px-1 pb-1.5 text-[10px] font-bold uppercase tracking-wider text-gray-400">Actions rapides</div>
-                <div className="space-y-1">
+            <div className="border-t border-gray-200 p-2.5">
+              <div className="px-1 pb-1.5 text-[10px] font-bold uppercase tracking-wider text-gray-400">Actions rapides</div>
+              <div className="space-y-1">
+                {isManager && (<>
                   <button onClick={() => setEntryOpen(true)} disabled={busy}
                     className="w-full inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-indigo-600 text-white text-[13px] font-semibold hover:bg-indigo-700 disabled:opacity-60">
                     <Plus size={14} /> Bon d'entrée
@@ -1475,13 +1475,13 @@ const HtcWarehouseModal = ({ open, onClose, apiFetchJson, isManager, sites = [],
                     className="w-full inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-amber-600 text-white text-[13px] font-semibold hover:bg-amber-700 disabled:opacity-60">
                     <Wrench size={14} /> Prélèvement composant
                   </button>
-                  <button onClick={() => { setTab('demandes'); setFormOpen(true); }}
-                    className="w-full inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-gray-300 text-[13px] font-semibold text-gray-600 hover:bg-gray-100">
-                    <ClipboardList size={14} /> Nouvelle demande
-                  </button>
-                </div>
+                </>)}
+                <button onClick={() => { setTab('demandes'); setFormOpen(true); }}
+                  className="w-full inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-gray-300 text-[13px] font-semibold text-gray-600 hover:bg-gray-100">
+                  <ClipboardList size={14} /> Nouvelle demande
+                </button>
               </div>
-            )}
+            </div>
           </aside>
 
           <div className="flex-1 flex flex-col min-w-0">
